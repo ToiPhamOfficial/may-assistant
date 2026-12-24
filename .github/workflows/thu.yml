@@ -1,0 +1,21 @@
+name: Thử nhanh
+on:
+  push:
+    branches: ["thu/**"]
+permissions:
+  contents: read
+jobs:
+  thu:
+    name: Thử trình duyệt
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: thu
+      - run: |
+          reg add HKLM\SOFTWARE\Policies\Microsoft\Edge /v HideFirstRunExperience /t REG_DWORD /d 1 /f
+          reg add HKLM\SOFTWARE\Policies\Microsoft\Edge /v TranslateEnabled /t REG_DWORD /d 0 /f
+      - run: cargo test -p may-win --test that danh_sach_nut -- --nocapture --test-threads=1

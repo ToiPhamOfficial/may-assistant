@@ -5,11 +5,12 @@ use may_core::policy::{Element, Role};
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
-use windows::Win32::Foundation::{HWND, POINT};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
-use windows::core::Interface;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{BOOL, Interface};
 
 /// Những thứ luồng UI Automation cần giữ.
 struct Ctx {
@@ -108,6 +109,38 @@ fn spawn() -> Sender<Job> {
     tx
 }
 
+/// Trình duyệt và ứng dụng viết bằng Electron chỉ mô tả nội dung bên trong khi thấy có trình đọc màn hình.
+pub fn wake(w: HWND, how: u8) -> usize {
+    unsafe extern "system" fn each(w: HWND, p: LPARAM) -> BOOL {
+        let mut name = [0u16; 64];
+        let n = unsafe { GetClassNameW(w, &mut name) } as usize;
+        if String::from_utf16_lossy(&name[..n]) == "Chrome_RenderWidgetHostHWND" {
+            unsafe { (*(p.0 as *mut Vec<HWND>)).push(w) };
+        }
+        true.into()
+    }
+    let mut v: Vec<HWND> = vec![];
+    unsafe {
+        let _ = EnumChildWindows(Some(w), Some(each), LPARAM(&raw mut v as isize));
+        for h in &v {
+            match how {
+                0 => {}
+                1 => {
+                    SendMessageTimeoutW(*h, WM_GETOBJECT, WPARAM(0), LPARAM(1), SMTO_ABORTIFHUNG, 200, None);
+                }
+                _ => {
+                    let mut p = std::ptr::null_mut();
+                    if AccessibleObjectFromWindow(*h, OBJID_CLIENT.0 as u32, &IAccessible::IID, &mut p).is_ok() {
+                        let a = IAccessible::from_raw(p);
+                        println!("  tên: {:?}, số con: {:?}", a.get_accName(&VARIANT::from(0i32)), a.accChildCount());
+                    }
+                }
+            }
+        }
+    }
+    v.len()
+}
+
 fn at(c: &Ctx, x: i32, y: i32) -> Option<Element> {
     let el = unsafe { c.ui.ElementFromPointBuildCache(POINT { x, y }, &c.cache) }.ok()?;
     let first = read(&el);
@@ -180,7 +213,7 @@ fn open() -> windows::core::Result<IUIAutomation> {
             .or_else(|_| CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER))?;
         if let Ok(u2) = ui.cast::<IUIAutomation2>() {
             let _ = u2.SetConnectionTimeout(300);
-            let _ = u2.SetTransactionTimeout(300);
+            let _ = u2.SetTransactionTimeout(1500);
         }
         Ok(ui)
     }

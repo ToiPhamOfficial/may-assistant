@@ -146,6 +146,33 @@ fn page(html: &'static str) -> String {
     url
 }
 
+fn wake_test(d: &WinDesk, w: windows::Win32::Foundation::HWND, mark: &str) {
+    for how in 0..3 {
+        if how > 0 {
+            println!("  đánh thức cách {how}: {} khung", uia::wake(w, how));
+        }
+        let t = Instant::now();
+        let mut last = usize::MAX;
+        while t.elapsed() < Duration::from_secs(4) {
+            let one = Instant::now();
+            let o = d.uia.outline(w).get(Duration::from_secs(5)).unwrap_or_default();
+            let seen = o.controls.iter().any(|e| e.name.contains(mark));
+            if o.controls.len() != last || seen {
+                last = o.controls.len();
+                println!(
+                    "  {} ms: {last} nút, thấy nội dung: {seen}, hỏi mất {} ms",
+                    t.elapsed().as_millis(),
+                    one.elapsed().as_millis()
+                );
+            }
+            if seen {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
 /// Ghi lại ảnh và danh sách nút của vài ứng dụng thật, để đo AI nhắm trúng tới đâu ở ngoài CI.
 #[test]
 fn danh_sach_nut() {
@@ -154,6 +181,9 @@ fn danh_sach_nut() {
         use windows::Win32::UI::HiDpi::*;
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
+    let long: String =
+        (0..3000).map(|i| format!("<p>Dòng {i} <a href='#{i}'>Xem {i}</a> <button>Mua {i}</button></p>")).collect();
+    let long = page(format!("<meta charset=utf-8><title>Trang rất dài</title>{long}").leak());
     let page = page(include_str!("quan-com.html"));
     let d = WinDesk::default();
     d.uia.warm();
@@ -163,6 +193,7 @@ fn danh_sach_nut() {
         ("rieng-tu", "ms-settings:privacy-webcam", "settings"),
         ("thu-muc", "C:\\Windows", "file explorer"),
         ("trang-web", page.as_str(), "quan com"),
+        ("trang-dai", long.as_str(), "trang rat dai"),
     ] {
         if let Err(e) = apps::launch(target) {
             println!("{name}: {e}");
@@ -193,6 +224,9 @@ fn danh_sach_nut() {
         };
         wins::focus(w);
         std::thread::sleep(Duration::from_millis(2500));
+        if target.starts_with("http") {
+            wake_test(&d, w, if name == "trang-dai" { "Mua 3" } else { "cơm tấm" });
+        }
         for _ in 0..3 {
             let t = Instant::now();
             let o = d.uia.outline(w).get(Duration::from_secs(5)).unwrap_or_default();
