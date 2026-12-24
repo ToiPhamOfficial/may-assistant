@@ -27,7 +27,8 @@ pub fn encode(bgra: &[u8], w: u32, h: u32) -> Option<Frame> {
 pub fn thumb(bgra: &[u8], w: u32, h: u32) -> Option<Thumb> {
     let tw = THUMB_W.min(w);
     let (px, th) = resize(bgra, w, h, tw)?;
-    let gray = px.chunks_exact(4).map(|p| ((p[0] as u32 * 29 + p[1] as u32 * 150 + p[2] as u32 * 77) >> 8) as u8);
+    let gray =
+        px.as_chunks::<4>().0.iter().map(|p| ((p[0] as u32 * 29 + p[1] as u32 * 150 + p[2] as u32 * 77) >> 8) as u8);
     Some(Thumb { w: tw as usize, h: th as usize, px: gray.collect() })
 }
 

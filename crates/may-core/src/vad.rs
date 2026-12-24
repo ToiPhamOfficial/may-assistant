@@ -59,7 +59,7 @@ impl Vad {
         self.rest.extend_from_slice(pcm);
         let mut rest = std::mem::take(&mut self.rest);
         let n = rest.len() / FRAME * FRAME;
-        for f in rest[..n].chunks_exact(FRAME) {
+        for f in rest[..n].as_chunks::<FRAME>().0 {
             self.frame(f, &mut on);
         }
         rest.drain(..n);

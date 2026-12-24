@@ -190,7 +190,7 @@ impl Ui for Log {
 
 fn read_wav(p: &str) -> Vec<i16> {
     let b = std::fs::read(p).expect("đọc tệp wav");
-    b[44..].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect()
+    b[44..].as_chunks().0.iter().map(|c| i16::from_le_bytes(*c)).collect()
 }
 
 pub fn main() {

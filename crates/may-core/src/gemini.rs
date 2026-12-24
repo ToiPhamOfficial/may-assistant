@@ -327,7 +327,7 @@ impl Client {
                             if raw.len() % 2 == 1 {
                                 half = raw.pop();
                             }
-                            let pcm: Vec<i16> = raw.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+                            let pcm: Vec<i16> = raw.as_chunks().0.iter().map(|b| i16::from_le_bytes(*b)).collect();
                             any |= !pcm.is_empty();
                             if !cancel.is() {
                                 on_pcm(&pcm);
