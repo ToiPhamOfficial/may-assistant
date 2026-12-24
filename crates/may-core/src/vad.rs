@@ -29,8 +29,8 @@ pub struct Vad {
     pub playing: f32,
     /// Đỉnh của `playing` trong khoảng nửa giây vừa rồi, vì tiếng từ loa tới micro trễ một chút.
     played: f32,
-    /// Micro nghe tiếng loa to gấp mấy lần lúc phát. Tự học dần theo từng máy, đeo tai nghe thì về gần 0.
-    echo: f32,
+    /// Micro nghe tiếng loa to gấp mấy lần lúc phát, ghi theo từng khung. Đeo tai nghe thì gần 0.
+    echo: std::collections::VecDeque<f32>,
     pub level: f32,
 }
 
@@ -38,6 +38,8 @@ const PRE: usize = RATE * 3 / 10;
 const PAUSE_FRAMES: u32 = 18; // 360 ms
 const END_FRAMES: u32 = 40; // 800 ms
 const MIN_VOICED: u32 = 9; // 180 ms
+/// Nhớ mức vọng của 3 giây gần nhất lúc Mây nói.
+const ECHO_KEEP: usize = 150;
 const MAX_LEN: usize = RATE * 30;
 
 impl Default for Vad {
@@ -54,8 +56,7 @@ impl Default for Vad {
             rest: vec![],
             playing: 0.0,
             played: 0.0,
-            // Chưa biết máy vọng cỡ nào thì cứ coi là vọng rất to.
-            echo: 2.0,
+            echo: Default::default(),
             level: 0.0,
         }
     }
@@ -81,20 +82,17 @@ impl Vad {
         let talking = self.played > 60.0;
         let mut on_th = (self.noise * 3.0).clamp(220.0, 3000.0);
         if talking {
-            on_th = on_th.max(self.played * self.echo * 2.0);
+            on_th = on_th.max(self.played * self.echo_peak() * 1.6);
         }
         let off_th = on_th * 0.6;
         if !self.speech {
             if talking {
-                // Bám theo đỉnh tiếng vọng: lên nhanh, xuống chậm.
-                let seen = (rms / self.played).min(4.0);
-                let k = match seen > self.echo {
-                    // To hẳn hơn dự đoán thì có thể là người đang nói, đừng vội học theo.
-                    true if rms > on_th => 0.05,
-                    true => 0.5,
-                    false => 0.02,
-                };
-                self.echo += (seen - self.echo) * k;
+                if self.played > 300.0 {
+                    self.echo.push_back((rms / self.played).min(4.0));
+                    if self.echo.len() > ECHO_KEEP {
+                        self.echo.pop_front();
+                    }
+                }
             } else {
                 // Nền ồn: hạ nhanh, nâng chậm.
                 let k = if rms < self.noise { 0.2 } else { 0.01 };
@@ -104,7 +102,11 @@ impl Vad {
             while self.pre.len() > PRE {
                 self.pre.pop_front();
             }
-            self.loud = if rms > on_th { self.loud + 1 } else { 0 };
+            self.loud = match rms > on_th {
+                true => self.loud + 1,
+                false if talking => self.loud.saturating_sub(1),
+                false => 0,
+            };
             // Mây đang nói thì phải nghe tiếng người đủ lâu mới coi là chen ngang.
             if self.loud >= if talking { 6 } else { 3 } {
                 self.speech = true;
@@ -142,6 +144,16 @@ impl Vad {
             // Quá ngắn (gõ bàn, ho) thì coi như chưa nói gì.
             on(VadEvent::End(if enough { out } else { vec![] }));
         }
+    }
+
+    /// Mức vọng to nhất gần đây. Bỏ qua 0,4 giây cuối, vì đó có thể là người đang bắt đầu nói chứ không phải vọng.
+    fn echo_peak(&self) -> f32 {
+        let n = self.echo.len().saturating_sub(20);
+        if n < 40 {
+            // Chưa biết máy vọng cỡ nào thì cứ coi là vọng rất to.
+            return 2.5;
+        }
+        self.echo.iter().take(n).fold(0.0, |a, b| b.max(a))
     }
 
     /// Bỏ bớt khoảng lặng ở cuối cho nhẹ.
