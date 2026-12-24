@@ -21,8 +21,9 @@ jobs:
           if git grep -nIE 'AIza[0-9A-Za-z_-]{35}|AQ\.[0-9A-Za-z_-]{40,}'; then
             echo "::error::Có khóa API trong mã nguồn"; exit 1
           fi
-      - run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy && rustup default stable
+      - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get install -y --no-install-recommends libssl-dev pkg-config
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
@@ -31,8 +32,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install stable --profile minimal -c clippy && rustup default stable
-        shell: bash
+      - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
