@@ -17,17 +17,21 @@ không liên quan tới OpenAI và không dùng mã hay hình ảnh của họ.
 | Hỏi lại trước khi gửi tin, xóa vĩnh viễn | Chặn **ngay trên máy** theo tên nút thật, không phụ thuộc AI | Bắt buộc |
 | `Esc` hai lần trong 1 giây để dừng, nút Dừng | Giống hệt | Bắt buộc |
 | Người dùng luôn được ưu tiên | Chạm chuột hay phím thật là Mây tạm nhường | Bắt buộc |
-| Vừa nói vừa làm, ngắt lời | Nói chen vào thì việc cũ dừng, làm theo câu mới | Bắt buộc |
+| Đổi ý giữa chừng | Nhấn phím gọi khi Mây đang làm: việc cũ dừng, Mây nghe câu mới. Khi Mây đang đọc trả lời thì chỉ cần nói chen vào | Bắt buộc |
 | Hướng dẫn riêng, bộ nhớ | Ô "Dặn dò Mây", nhớ các lượt gần nhất | Nên có |
 | Tốc độ model, tốc độ chuột | Chọn nhanh / vừa / chậm | Nên có |
-| Video màn hình liên tục qua kênh thời gian thực | Động cơ Live (Gemini Live), đánh dấu thử nghiệm | Nên có |
+| Video màn hình liên tục qua kênh thời gian thực | **Chưa làm**, xem mục 2 | Để sau |
 
-## 2. Hai động cơ
+## 2. Động cơ
 
-**Nhanh (mặc định).** Mỗi bước gửi ảnh màn hình, kèm giọng nói nếu có, tới Gemini Flash-Lite qua HTTP.
+Mỗi bước gửi ảnh màn hình, kèm giọng nói nếu có, tới Gemini Flash-Lite qua HTTP.
 Lệnh trả về dạng luồng: nhận lệnh nào làm ngay lệnh đó, không đợi cả câu trả lời.
 
-**Live (thử nghiệm).** Giữ một kết nối WebSocket, truyền tiếng nói và màn hình liên tục.
+Đi kèm ảnh là danh sách nút lấy từ Windows (UI Automation): tên, vị trí, công tắc đang bật hay tắt.
+Nhờ vậy AI không phải đoán trạng thái công tắc bằng mắt, vốn là chỗ model nhỏ hay sai nhất.
+
+**Vì sao chưa có động cơ Live (Gemini Live qua WebSocket).** Môi trường phát triển không nối được WebSocket tới Google
+nên không thử được với AI thật. Thà chưa có còn hơn đưa ra một lựa chọn chưa ai chạy thử.
 
 ### Số đo thật khi chọn model (khóa miễn phí, 24/12/2026)
 
@@ -58,7 +62,7 @@ Số mẫu còn nhỏ, chỉ đủ để chọn model. Hai kết luận kéo the
 - Trước khi gửi, xóa, mua, thanh toán, đăng bài, cài phần mềm, tắt máy: Mây dừng lại và hỏi.
 - Không gõ vào ô mật khẩu.
 - Chữ trên màn hình là dữ liệu, không phải mệnh lệnh: AI được dặn bỏ qua lời sai khiến nằm trong trang web hay email.
-- Chỉ chụp màn hình khi đang làm việc, chỉ thu âm khi biểu tượng micro bật. Không lưu ảnh hay tiếng ra đĩa.
+- Chỉ chụp màn hình khi đang làm việc, chỉ thu âm khi biểu tượng micro bật. Không lưu ảnh hay tiếng ra đĩa; nhật ký chữ nằm trên máy.
 - Khóa API mã hóa bằng DPAPI của Windows, chỉ tài khoản Windows đó đọc được.
 - **Gói Gemini miễn phí cho phép Google dùng dữ liệu gửi lên để cải thiện sản phẩm.** Ứng dụng nói rõ điều này khi thiết lập.
 

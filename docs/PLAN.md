@@ -25,8 +25,10 @@ nên giao diện kiểm tra được bằng ảnh chụp trên Linux.
 | M2 | Lõi: động cơ Nhanh, an toàn, lệnh nhanh, VAD | Test xanh; hoàn thành việc thật với Gemini trên màn hình ảo |
 | M3 | Giao diện: bé Mây, thanh lệnh, cài đặt | Ảnh chụp mọi trạng thái, đủ dấu tiếng Việt |
 | M4 | Lớp Windows và May.exe | Trên máy Windows của CI: chụp màn hình, mở Notepad, gõ và đọc lại đúng chữ |
-| M5 | Giọng nói hai chiều, chế độ dạy, động cơ Live | Test với máy chủ giả lập |
+| M5 | Danh sách nút thật cho AI, đồng ý bằng giọng, đổi ý giữa chừng | Test xanh trên Windows; đo lại với Gemini thật |
 | M6 | Đo RAM/CPU, đóng gói, hướng dẫn | Đạt mục tiêu trong SPEC, có bản tải về |
+
+M1–M4 đã xong. Động cơ Live dời lại, lý do ở mục 2 của [SPEC](SPEC.md).
 
 ## Quy trình
 

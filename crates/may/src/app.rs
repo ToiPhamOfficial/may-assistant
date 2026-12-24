@@ -935,8 +935,9 @@ impl App {
         if self.client.is_none() {
             self.open_prefs(true);
         } else if self.job.as_ref().is_some_and(|j| !j.early) {
-            self.panel.open.to = 1.0;
-            self.dirty = true;
+            // Đổi ý giữa chừng: dừng việc cũ rồi nhận câu mới.
+            self.stop();
+            self.open_panel(self.cfg.listen_on_open);
         } else if self.panel.open.to == 1.0 && (self.focused || self.panel.phase == Phase::Listening) {
             self.hush();
             self.close_panel();

@@ -132,7 +132,14 @@ fn giao_viec_bang_phim_tat() {
             ]),
             // Việc thứ hai: gửi thư, phải hỏi trước.
             2 => calls(&[("press_keys", json!({"keys": "ctrl+a", "risky": true}))]),
-            _ => calls(&[("done", json!({"message": "Mình chưa làm gì cả nhé.", "unfinished": ""}))]),
+            3 => calls(&[("done", json!({"message": "Mình chưa làm gì cả nhé.", "unfinished": ""}))]),
+            // Việc thứ ba: AI nghĩ rất lâu, người dùng đổi ý trước khi nó trả lời.
+            4 => {
+                let mut late = calls(&[("type_text", json!({"text": "VIỆC CŨ"}))]);
+                late.1 = 4000;
+                late
+            }
+            _ => calls(&[("done", json!({"message": "Mình chuyển sang việc mới rồi.", "unfinished": ""}))]),
         }
     });
     let d = desk();
@@ -180,6 +187,21 @@ fn giao_viec_bang_phim_tat() {
     );
     nap(600);
     picture(&d, "tu-choi");
+
+    // Đang làm mà nhấn phím gọi thì bỏ việc cũ, nhận việc mới ngay.
+    ask(&d, "viết thơ thật dài");
+    keys(&d, "enter");
+    wait("AI nhận việc thứ ba", || (s.seen.lock().unwrap().len() > before + 1).then_some(()));
+    nap(300);
+    ask(&d, "thôi, việc khác");
+    keys(&d, "enter");
+    let log = may.1.join("May").join("nhat-ky.txt");
+    wait("Mây chuyển sang việc mới", || {
+        std::fs::read_to_string(&log).is_ok_and(|l| l.contains("chuyển sang việc mới")).then_some(())
+    });
+    nap(4500);
+    let l = std::fs::read_to_string(&log).unwrap();
+    assert!(l.contains("người dùng bấm dừng") && !l.contains("VIỆC CŨ"), "việc cũ phải dừng hẳn:\n{l}");
 
     d.perform(&Op::Window { op: may_core::action::WindowOp::Close, title: "notepad".into() }).unwrap();
     nap(700);
