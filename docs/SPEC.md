@@ -61,7 +61,7 @@ Các kết luận kéo theo thiết kế:
 | Mục tiêu | Ngưỡng | Đo được 24/12/2026 |
 | --- | --- | --- |
 | Từ lúc nói xong tới hành động đầu tiên | trung vị ≤ 1,5 s | trung vị 1,39 s (giọng tổng hợp, ảnh Windows thật) |
-| Lệnh xử lý ngay trên máy ("mở notepad", "tăng âm lượng") | ≤ 50 ms | 83–109 ms tới khi cửa sổ Notepad hiện ra, tính cả thời gian Windows mở Notepad |
+| Lệnh xử lý ngay trên máy ("mở notepad", "tăng âm lượng") | ≤ 50 ms | 83–114 ms tới khi cửa sổ Notepad hiện ra, tính cả thời gian Windows mở Notepad |
 | RAM khi nghỉ | ≤ 40 MB | 29 MB, trong đó riêng của Mây 5 MB |
 | CPU khi nghỉ | ≤ 1% | 0,3–0,5% của một nhân |
 | Dung lượng file chạy | ≤ 15 MB | 3 MB |
