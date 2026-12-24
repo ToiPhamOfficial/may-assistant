@@ -69,8 +69,8 @@ pub fn parse(input: &str) -> Option<Local> {
     let win = |op| Do(Action::Window { op, title: String::new() });
     Some(match s {
         "dung" | "dung lai" | "thoi" | "stop" | "huy" | "cancel" | "ngung" => Stop,
-        "tang am luong" | "to len" | "cho to len" | "volume up" | "van to len" => VolumeStep(1),
-        "giam am luong" | "nho lai" | "cho nho lai" | "volume down" | "van nho lai" => VolumeStep(-1),
+        "tang am luong" | "to len" | "cho to len" | "volume up" | "van to len" => VolumeStep(10),
+        "giam am luong" | "nho lai" | "cho nho lai" | "volume down" | "van nho lai" => VolumeStep(-10),
         "tat tieng" | "mo tieng" | "bat tieng" | "mute" | "unmute" | "tat am" => key("volumemute"),
         "tam dung nhac" | "dung nhac" | "phat nhac" | "tiep tuc nhac" | "play" | "pause" => key("playpause"),
         "bai tiep theo" | "chuyen bai" | "next" | "bai tiep" => key("nexttrack"),
@@ -85,17 +85,42 @@ pub fn parse(input: &str) -> Option<Local> {
     })
 }
 
-fn more(s: &str, original: &str) -> Option<Local> {
-    for p in ["am luong ", "dat am luong ", "chinh am luong ", "de am luong ", "volume "] {
-        if let Some(r) = s.strip_prefix(p) {
-            let r = r.trim_start_matches("len ").trim_start_matches("xuong ").trim_start_matches("o muc ");
-            let r = r.trim_end_matches('%').trim_end_matches(" phan tram").trim();
-            return r.parse::<u8>().ok().filter(|n| *n <= 100).map(|n| Local::Do(Action::Volume(n)));
+/// "âm lượng 50", "giảm âm lượng còn 30%", "tăng âm lượng thêm 20".
+fn volume(s: &str) -> Option<Local> {
+    let s = s.replace('%', " ");
+    let (up, rest) = match s.split_once(' ')? {
+        ("tang", r) => (Some(true), r),
+        ("giam" | "ha", r) => (Some(false), r),
+        ("dat" | "chinh" | "de" | "cho", r) => (None, r),
+        _ => (None, s.as_str()),
+    };
+    let rest = rest.strip_prefix("am luong").or_else(|| rest.strip_prefix("volume"))?;
+    let (mut target, mut step, mut n) = (up.is_none(), false, None);
+    for w in rest.split_whitespace() {
+        match w {
+            "con" | "xuong" | "len" | "toi" | "den" | "o" | "muc" | "bang" | "thanh" => target = true,
+            "them" | "bot" => step = true,
+            "phan" | "tram" => {}
+            _ if n.is_none() => n = Some(w.parse::<u8>().ok().filter(|n| *n <= 100)?),
+            _ => return None,
         }
+    }
+    let n = n?;
+    if target && !step {
+        return Some(Local::Do(Action::Volume(n)));
+    }
+    Some(Local::VolumeStep(if up? { n as i8 } else { -(n as i8) }))
+}
+
+fn more(s: &str, original: &str) -> Option<Local> {
+    if let Some(l) = volume(s) {
+        return Some(l);
     }
     for (p, base) in [
         ("tim tren youtube ", "https://www.youtube.com/results?search_query="),
         ("tim tren google ", "https://www.google.com/search?q="),
+        ("mo youtube tim ", "https://www.youtube.com/results?search_query="),
+        ("mo google tim ", "https://www.google.com/search?q="),
         ("google ", "https://www.google.com/search?q="),
     ] {
         if s.starts_with(p) && !SITES.iter().any(|(n, _)| *n == s) {
@@ -203,8 +228,16 @@ mod tests {
 
     #[test]
     fn lenh_don_gian() {
-        assert_eq!(parse("Tăng âm lượng giúp mình với"), Some(Local::VolumeStep(1)));
+        assert_eq!(parse("Tăng âm lượng giúp mình với"), Some(Local::VolumeStep(10)));
         assert_eq!(parse("Mây ơi, âm lượng 50%"), Some(Local::Do(Action::Volume(50))));
+        assert_eq!(parse("Giảm âm lượng còn 30%"), Some(Local::Do(Action::Volume(30))));
+        assert_eq!(parse("tăng âm lượng lên 80 phần trăm"), Some(Local::Do(Action::Volume(80))));
+        assert_eq!(parse("tăng âm lượng thêm 20%"), Some(Local::VolumeStep(20)));
+        assert_eq!(parse("giảm âm lượng 15"), Some(Local::VolumeStep(-15)));
+        assert_eq!(
+            parse("Mở YouTube tìm nhạc chill"),
+            Some(Local::Do(Action::OpenUrl("https://www.youtube.com/results?search_query=nh%E1%BA%A1c+chill".into())))
+        );
         assert_eq!(parse("mở Notepad đi"), Some(Local::OpenIfInstalled("notepad".into())));
         assert_eq!(parse("Dừng lại!"), Some(Local::Stop));
         assert_eq!(parse("mở youtube"), Some(Local::Do(Action::OpenUrl("https://www.youtube.com".into()))));
@@ -224,6 +257,8 @@ mod tests {
             "tắt chế độ tối",
             "bấm vào nút Áp dụng",
             "âm lượng 500",
+            "giảm âm lượng của Zalo",
+            "giảm âm lượng còn một nửa",
             "",
             "???",
             "mở file báo cáo tuần trước mình vừa làm",

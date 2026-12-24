@@ -37,6 +37,10 @@ jobs:
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tắt màn hình chào lần đầu của Edge trên máy CI, để bài thử trang web nhìn thấy trang
+        run: |
+          reg add HKLM\SOFTWARE\Policies\Microsoft\Edge /v HideFirstRunExperience /t REG_DWORD /d 1 /f
+          reg add HKLM\SOFTWARE\Policies\Microsoft\Edge /v TranslateEnabled /t REG_DWORD /d 0 /f
       - run: cargo test --workspace -- --nocapture --test-threads=1
       - name: Kết nối tới Google bằng đúng cách May.exe dùng (khóa sai, không cần khóa thật)
         run: cargo test -p may-core --test google -- --ignored --nocapture

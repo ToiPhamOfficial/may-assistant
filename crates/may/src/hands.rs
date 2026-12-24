@@ -106,6 +106,11 @@ pub fn warm(client: Option<Arc<Client>>, desk: Arc<may_win::desk::WinDesk>, all:
     });
 }
 
+/// Hỏi trước cửa sổ đang mở có những nút gì, trong lúc người dùng còn đang nói hoặc gõ.
+pub fn peek(desk: Arc<may_win::desk::WinDesk>) {
+    thread("hoi-truoc", move || desk.peek());
+}
+
 /// Số đo micro để giao diện đọc trực tiếp, khỏi gửi tin mỗi 10 ms.
 #[derive(Default)]
 pub struct Ear {

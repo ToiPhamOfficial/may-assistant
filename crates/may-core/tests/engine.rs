@@ -364,6 +364,17 @@ fn cong_tac_da_dung_y_thi_khong_bam() {
     *r.desk.element.lock().unwrap() = Some(Element { role: Role::Toggle, on: Some(true), ..Default::default() });
     r.text("tắt vị trí");
     assert_eq!(r.ops().len(), 1);
+
+    // AI quên nói muốn bật hay tắt: không bấm bừa, cho nó biết trạng thái thật rồi hỏi lại.
+    let s = serve(|_, i| match i {
+        0 => calls(&[("click", json!({"x": 500, "y": 500, "target": "Vị trí"})), ("done", json!({"message": "ok"}))]),
+        _ => calls(&[("done", json!({"message": "Vị trí đang bật sẵn rồi."}))]),
+    });
+    let r = rig(&s, true);
+    r.desk.element.lock().unwrap().replace(Element { role: Role::Toggle, on: Some(true), ..Default::default() });
+    assert!(r.text("bật vị trí").ok);
+    assert!(r.ops().is_empty());
+    assert!(s.seen.lock().unwrap().last().unwrap().1.to_string().contains("it is ON right now"));
 }
 
 #[test]
@@ -376,4 +387,101 @@ fn may_chu_qua_tai_thi_tu_thu_lai() {
     let rep = rig(&s, true).text("x");
     assert_eq!(rep.message, ApiError::Busy.to_string());
     assert!(s.seen.lock().unwrap().len() <= 7);
+}
+
+#[test]
+fn day_xong_thi_de_hinh_ve_lai() {
+    // AI hay tự xóa hình ngay trước khi nói xong, người dùng chưa kịp nhìn.
+    let s = serve(|_, i| match i {
+        0 => calls(&[("show", json!({"x": 100, "y": 100, "mark": "circle", "text": "Bấm đây"}))]),
+        _ => calls(&[("clear_marks", json!({})), ("done", json!({"message": "Bạn bấm chỗ đó nhé."}))]),
+    });
+    let r = rig(&s, false);
+    assert!(r.text("dạy mình").ok);
+    let seen = r.ui.events.lock().unwrap();
+    assert!(seen.iter().any(|e| matches!(e, UiEvent::Mark { .. })));
+    assert!(!seen.contains(&UiEvent::ClearMarks), "{seen:?}");
+}
+
+#[test]
+fn danh_sach_nut_bot_o_lap_lai() {
+    let e = |name: &str, role, y, w| Element {
+        name: name.into(),
+        role,
+        rect: Rect::new(0, y, w, 20),
+        ..Default::default()
+    };
+    let mut controls = vec![e("Ô tìm", Role::Edit, 0, 90)];
+    for i in 1..40 {
+        controls.push(e(&format!("tệp {i}"), Role::ListItem, i * 20, 900));
+        controls.push(e("Name", Role::Edit, i * 20, 300));
+        controls.push(e("Size", Role::Edit, i * 20, 90));
+    }
+    controls.push(e("New", Role::Button, 900, 50));
+    let t = controls_text(&Shot { area: Rect::new(0, 0, 1000, 1000), controls, ..Default::default() }).unwrap();
+    assert_eq!((t.matches("\"Name\"").count(), t.matches("\"Size\"").count()), (1, 1), "{t}");
+    assert!(t.contains("tệp 39") && t.contains("button \"New\"") && t.contains("Ô tìm"), "{t}");
+}
+
+#[test]
+fn nghe_va_lam_trong_cung_mot_luot() {
+    let s = serve(|_, _| {
+        calls(&[
+            ("open_app", json!({"heard": "Mở Notepad giúp mình", "name": "notepad"})),
+            ("done", json!({"heard": "-", "message": "Xong rồi nè."})),
+        ])
+    });
+    let r = rig(&s, false);
+    let rep = r.eng.run(Input::Voice(vec![0; 1600]), &Cancel::default(), &Gate::opened());
+    assert_eq!((rep.asked.as_str(), rep.steps, rep.actions), ("Mở Notepad giúp mình", 1, 1));
+    assert_eq!(r.ops(), [Op::OpenApp("notepad".into())]);
+    let heard: Vec<_> =
+        r.ui.events.lock().unwrap().iter().filter(|e| matches!(e, UiEvent::Heard(_))).cloned().collect();
+    assert_eq!(heard, [UiEvent::Heard("Mở Notepad giúp mình".into())]);
+}
+
+#[test]
+fn chay_dua_o_buoc_dau_roi_uu_tien_ben_nhanh() {
+    let s = serve(|p, _| {
+        let mut c = calls(&[("scroll", json!({"x": 1, "y": 1, "direction": "down"}))]);
+        if p.contains("3.5") {
+            c.1 = 700;
+        }
+        c
+    });
+    let r = rig(&s, false);
+    *r.desk.element.lock().unwrap() =
+        Some(Element { name: "Nút".into(), role: Role::Button, rect: Rect::new(0, 0, 50, 50), ..Default::default() });
+    let c = Cancel::default();
+    let t = Instant::now();
+    std::thread::scope(|k| {
+        k.spawn(|| r.eng.run(Input::Text("cuộn mãi".into()), &c, &Gate::opened()));
+        while s.seen.lock().unwrap().len() < 4 && t.elapsed() < Duration::from_secs(8) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        c.cancel();
+    });
+    let seen: Vec<bool> = s.seen.lock().unwrap().iter().take(4).map(|(p, _)| p.contains("3.1-flash-lite")).collect();
+    // Bước một gọi cả hai, từ bước hai gọi thẳng bên nhanh hơn.
+    assert_eq!(seen[..2].iter().filter(|b| **b).count(), 1);
+    assert_eq!(seen[2..], [true, true], "{seen:?}");
+}
+
+#[test]
+fn con_tro_khong_o_o_nhap_thi_khong_go() {
+    let s = serve(|_, i| match i {
+        0 => calls(&[("type_text", json!({"text": "xin chào"})), ("done", json!({"message": "Xong."}))]),
+        _ => calls(&[("done", json!({"message": "Mình không thấy ô nhập."}))]),
+    });
+    let r = rig(&s, true);
+    let on = |role| Some(Element { name: "Thư của mẹ".into(), role, ..Default::default() });
+    *r.desk.element.lock().unwrap() = on(Role::ListItem);
+    assert_eq!(r.text("viết xin chào").message, "Mình không thấy ô nhập.");
+    assert!(r.ops().is_empty());
+    assert!(s.seen.lock().unwrap().last().unwrap().1.to_string().contains("not typed: the keyboard is on item"));
+
+    let s = serve(|_, _| calls(&[("type_text", json!({"text": "xin chào"})), ("done", json!({"message": "Xong."}))]));
+    let r = rig(&s, true);
+    *r.desk.element.lock().unwrap() = on(Role::Edit);
+    assert_eq!((r.text("viết xin chào").message.as_str(), r.ops().len()), ("Xong.", 1));
 }

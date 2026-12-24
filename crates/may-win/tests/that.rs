@@ -75,6 +75,19 @@ fn dieu_khien_that() {
     let got = wait("khay nhớ tạm", || sys::clipboard(HWND::default()));
     assert_eq!(got.replace("\r\n", "\n").replace('\r', "\n"), text);
 
+    // Một bức thư dài, gõ đè lên đoạn cũ, không được rơi chữ nào.
+    let long = "Gửi chị Lan, em xin phép nghỉ làm ngày mai vì gia đình có việc đột xuất cần em giải quyết trực tiếp.\n"
+        .repeat(12);
+    let t = Instant::now();
+    d.perform(&Op::Type { text: long.clone(), clear: true }).unwrap();
+    println!("gõ {} chữ: {} ms", long.chars().count(), t.elapsed().as_millis());
+    std::thread::sleep(Duration::from_millis(1200));
+    keys(&d, "ctrl+a");
+    keys(&d, "ctrl+c");
+    std::thread::sleep(Duration::from_millis(400));
+    let got = sys::clipboard(HWND::default()).unwrap_or_default().replace("\r\n", "\n").replace('\r', "\n");
+    assert_eq!(got, long);
+
     let f = d.focused();
     println!("đang có dấu nhắc: {f:?}");
     assert_eq!(f.unwrap().role, Role::Edit);
@@ -109,6 +122,13 @@ fn dieu_khien_that() {
     }
 }
 
+fn picture(d: &WinDesk, name: &str) {
+    use base64::Engine;
+    if let Ok(s) = d.shot() {
+        println!("ANH {name} {}", base64::engine::general_purpose::STANDARD.encode(&s.jpeg));
+    }
+}
+
 /// Phục vụ một trang web ngay trên máy này, trả về địa chỉ.
 fn page(html: &'static str) -> String {
     use std::io::{Read, Write};
@@ -134,6 +154,9 @@ fn danh_sach_nut() {
         use windows::Win32::UI::HiDpi::*;
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
+    let long: String =
+        (0..3000).map(|i| format!("<p>Món {i} <a href='#{i}'>Xem {i}</a> <button>Thêm {i}</button></p>")).collect();
+    let long = page(format!("<meta charset=utf-8><title>Trang rất dài</title>{long}").leak());
     let page = page(include_str!("quan-com.html"));
     let d = WinDesk::default();
     d.uia.warm();
@@ -143,6 +166,7 @@ fn danh_sach_nut() {
         ("rieng-tu", "ms-settings:privacy-webcam", "settings"),
         ("thu-muc", "C:\\Windows", "file explorer"),
         ("trang-web", page.as_str(), "quan com"),
+        ("trang-dai", long.as_str(), "trang rat dai"),
     ] {
         if let Err(e) = apps::launch(target) {
             println!("{name}: {e}");
@@ -154,6 +178,16 @@ fn danh_sach_nut() {
             std::thread::sleep(Duration::from_millis(100));
             w = wins::find(window);
         }
+        if w.is_none() && target.starts_with("http") {
+            // Máy CI có thể chưa chọn trình duyệt mặc định. Chụp lại xem Windows hiện gì, rồi mở thẳng bằng Edge.
+            picture(&d, "trang-web-hong");
+            println!("mở bằng Edge: {:?}", apps::launch(&format!("microsoft-edge:{target}")));
+            let t = Instant::now();
+            while w.is_none() && t.elapsed() < Duration::from_secs(12) {
+                std::thread::sleep(Duration::from_millis(100));
+                w = wins::find(window);
+            }
+        }
         let Some(w) = w else {
             println!(
                 "{name}: không mở được, các cửa sổ: {:?}",
@@ -163,6 +197,16 @@ fn danh_sach_nut() {
         };
         wins::focus(w);
         std::thread::sleep(Duration::from_millis(2500));
+        if target.starts_with("http") {
+            // Như lúc người dùng vừa nhấn phím gọi Mây: hỏi trước, rồi mới tới lượt chụp.
+            let t = Instant::now();
+            d.peek();
+            println!("{name}: hỏi trước {} ms", t.elapsed().as_millis());
+            let t = Instant::now();
+            let s = d.shot().unwrap();
+            println!("{name}: chụp và liệt kê {} nút, {} ms", s.controls.len(), t.elapsed().as_millis());
+            assert!(s.controls.iter().any(|e| e.name.contains("Thêm")), "phải thấy nút trong trang web");
+        }
         for _ in 0..3 {
             let t = Instant::now();
             let o = d.uia.outline(w).get(Duration::from_secs(5)).unwrap_or_default();

@@ -46,6 +46,13 @@ fn keys(d: &WinDesk, s: &str) {
     d.perform(&Op::Keys { combo: Combo::parse(s).unwrap(), times: 1 }).unwrap();
 }
 
+const MAIN: &str = "3.5-flash-lite";
+
+/// Nội dung các lượt gọi tới model chính.
+fn asked(s: &may_test::Server) -> Vec<String> {
+    s.seen.lock().unwrap().iter().filter(|r| r.0.contains(MAIN)).map(|r| r.1.to_string()).collect()
+}
+
 struct Running(Child, std::path::PathBuf);
 
 impl Drop for Running {
@@ -123,6 +130,10 @@ fn giao_viec_bang_phim_tat() {
         if path.contains("models?") {
             return Canned(200, 0, "{}".into());
         }
+        // Bước đầu có hai model chạy đua. Ở đây chỉ model chính trả lời, để thứ tự câu trả lời luôn cố định.
+        if !path.contains(MAIN) {
+            return Canned(503, 0, "{}".into());
+        }
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         match N.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
             0 => calls(&[("open_app", json!({"name": "notepad"}))]),
@@ -174,12 +185,10 @@ fn giao_viec_bang_phim_tat() {
     keys(&d, "enter");
     nap(1800);
     picture(&d, "hoi");
-    let before = s.seen.lock().unwrap().len();
+    let before = asked(&s).len();
     keys(&d, "esc");
-    wait("Mây báo lại cho AI là bạn không đồng ý", || {
-        (s.seen.lock().unwrap().len() > before).then_some(())
-    });
-    let last = s.seen.lock().unwrap().last().unwrap().1.to_string();
+    wait("Mây báo lại cho AI là bạn không đồng ý", || (asked(&s).len() > before).then_some(()));
+    let last = asked(&s).pop().unwrap();
     assert!(
         last.contains("declined") || last.contains("said no"),
         "AI phải biết người dùng từ chối: {}",
@@ -191,7 +200,7 @@ fn giao_viec_bang_phim_tat() {
     // Đang làm mà nhấn phím gọi thì bỏ việc cũ, nhận việc mới ngay.
     ask(&d, "viết thơ thật dài");
     keys(&d, "enter");
-    wait("AI nhận việc thứ ba", || (s.seen.lock().unwrap().len() > before + 1).then_some(()));
+    wait("AI nhận việc thứ ba", || (asked(&s).len() > before + 1).then_some(()));
     nap(300);
     ask(&d, "thôi, việc khác");
     keys(&d, "enter");
@@ -229,7 +238,6 @@ fn lenh_nhanh_va_che_do_day() {
             ("done", json!({"message": "Bạn bấm File rồi chọn Save nhé.", "unfinished": ""})),
         ])
     });
-    let asked = |s: &may_test::Server| s.seen.lock().unwrap().iter().filter(|r| r.0.contains("Content")).count();
     let d = desk();
     let _may = launch("day", &s.url, false);
     nap(1500);
@@ -239,11 +247,11 @@ fn lenh_nhanh_va_che_do_day() {
     wait("lệnh nhanh: Notepad mở", || wins::find("notepad"));
     println!("tính từ lúc nhấn Enter: {} ms", t.elapsed().as_millis());
     nap(1200);
-    assert_eq!(asked(&s), 0, "lệnh đơn giản không được tốn lượt AI");
+    assert!(asked(&s).is_empty(), "lệnh đơn giản không được tốn lượt AI");
 
     ask(&d, "dạy mình lưu tệp này");
     keys(&d, "enter");
-    wait("AI trả lời", || (asked(&s) > 0).then_some(()));
+    wait("AI trả lời", || (!asked(&s).is_empty()).then_some(()));
     nap(1500);
     picture(&d, "day");
     assert!(wins::find("save as").is_none(), "đang dạy thì không được bấm hộ");

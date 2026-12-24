@@ -13,12 +13,13 @@ use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 pub const HOST: &str = "https://generativelanguage.googleapis.com";
 
 /// Thứ tự ưu tiên. Mỗi model có hạn mức miễn phí riêng.
-pub const DEFAULT_MODELS: &[&str] =
-    &["gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"];
+pub const DEFAULT_MODELS: &[&str] = &["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview"];
 pub const TTS_MODELS: &[&str] = &["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview"];
 
 /// Quá thời gian này chưa có chữ nào thì gọi thêm model kế tiếp chạy song song.
-const HEDGE: Duration = Duration::from_millis(1600);
+const HEDGE: Duration = Duration::from_millis(1000);
+/// Chỉ những model này đủ nhanh và đủ giỏi để thay nhau đứng đầu.
+const FRONT: usize = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ApiError {
@@ -58,6 +59,8 @@ pub struct Client {
     pub models: Vec<String>,
     /// Mức suy nghĩ thay cho mặc định, dùng khi đo đạc.
     pub thinking: Option<String>,
+    /// Trung bình trượt của thời gian chờ chữ đầu tiên, tính bằng mili giây.
+    speed: Mutex<HashMap<String, f32>>,
     resting: Mutex<HashMap<String, Instant>>,
 }
 
@@ -98,6 +101,7 @@ impl Client {
             key_in_query,
             models: DEFAULT_MODELS.iter().map(|s| s.to_string()).collect(),
             thinking: None,
+            speed: Default::default(),
             resting: Default::default(),
         }
     }
@@ -166,6 +170,33 @@ impl Client {
         models.iter().filter(|m| r.get(*m).is_none_or(|t| *t <= now)).cloned().collect()
     }
 
+    /// Ghi lại tốc độ sau một cuộc đua. `took` là thời gian mỗi model đã chạy cho tới lúc bên thắng trả lời.
+    fn clock(&self, running: &[String], took: &[Duration], winner: usize) {
+        let mut s = self.speed.lock().unwrap();
+        for (i, (m, d)) in running.iter().zip(took).enumerate() {
+            let ms = d.as_millis() as f32;
+            // Bên thua chỉ biết là chậm hơn chừng này. Nó mới được gọi thì con số ấy chẳng nói lên điều gì.
+            if i == winner || *d >= took[winner] && s.get(m).is_none_or(|v| ms > *v) {
+                s.entry(m.clone()).and_modify(|v| *v += (ms - *v) * 0.4).or_insert(ms);
+            }
+        }
+    }
+
+    /// Hôm nay model nào nhanh hơn hẳn thì cho đứng trước. Chênh ít thì giữ thứ tự ưu tiên.
+    fn fastest_first(&self, mut models: Vec<String>) -> Vec<String> {
+        let s = self.speed.lock().unwrap();
+        let front = |m: &String| self.models.iter().take(FRONT).any(|f| f == m);
+        if let [a, b, ..] = &models[..]
+            && front(a)
+            && front(b)
+            && let (Some(x), Some(y)) = (s.get(a), s.get(b))
+            && *y < x * 0.8
+        {
+            models.swap(0, 1);
+        }
+        models
+    }
+
     fn shortest_rest(&self, models: &[String]) -> Duration {
         let r = self.resting.lock().unwrap();
         let now = Instant::now();
@@ -174,14 +205,17 @@ impl Client {
 
     /// Gọi AI. `on_part` nhận từng mảnh ngay khi về tới, trả về `false` để dừng nhận.
     /// Model chính chậm hoặc lỗi thì gọi model kế tiếp; bên nào có kết quả trước thì dùng bên đó.
+    /// `race`: cho hai model đầu chạy đua ngay từ đầu, đổi một lượt gọi lấy vài trăm mili giây.
     pub fn stream(
         self: &Arc<Self>,
         body: &Value,
         cancel: &Cancel,
+        race: bool,
         mut on_part: impl FnMut(&Value) -> bool,
     ) -> Result<Reply, ApiError> {
         let start = Instant::now();
-        let mut queue = self.awake(&self.models).into_iter();
+        let mut queue = self.fastest_first(self.awake(&self.models)).into_iter();
+        let mut begun: Vec<Instant> = vec![];
         let (tx, rx) = channel::<(usize, Ev)>();
         let abandon = Cancel::default();
         let mut running: Vec<String> = vec![];
@@ -196,7 +230,7 @@ impl Client {
             if cancel.is() {
                 break Err(ApiError::Cancelled);
             }
-            if winner.is_none() && Instant::now() >= hedge_at && alive < 2 {
+            if winner.is_none() && Instant::now() >= hedge_at && alive < 3 {
                 // Quá tải thường chỉ kéo dài vài trăm mili giây, thử lại model chính trước khi chịu thua.
                 let next = queue.next().or_else(|| {
                     if alive > 0 || last_err != Some(ApiError::Busy) || retries >= 3 {
@@ -210,8 +244,9 @@ impl Client {
                 if let Some(m) = next {
                     self.launch(running.len(), &m, body, &tx, &abandon);
                     running.push(m);
+                    begun.push(Instant::now());
                     alive += 1;
-                    hedge_at = Instant::now() + HEDGE;
+                    hedge_at = Instant::now() + if race && running.len() < FRONT { Duration::ZERO } else { HEDGE };
                 } else if alive == 0 {
                     break Err(last_err.unwrap_or_else(|| ApiError::Quota(self.shortest_rest(&self.models))));
                 }
@@ -222,6 +257,7 @@ impl Client {
                     if winner.is_none() {
                         winner = Some(i);
                         first = start.elapsed();
+                        self.clock(&running, &begun.iter().map(|t| t.elapsed()).collect::<Vec<_>>(), i);
                     }
                     let go = on_part(&p);
                     parts.push(p);
@@ -259,6 +295,13 @@ impl Client {
             }
         };
         abandon.cancel();
+        crate::log::write(|| {
+            let how = match &out {
+                Ok(i) => format!("{} trả lời sau {} ms", running[*i], first.as_millis()),
+                Err(e) => format!("không trả lời: {e}"),
+            };
+            format!("AI: {how}, xong sau {} ms, đã gọi {running:?}", start.elapsed().as_millis())
+        });
         out.map(|i| Reply { parts, model: running[i].clone(), first })
     }
 
@@ -429,6 +472,22 @@ fn classify(code: u16, body: &str) -> ApiError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn xep_hang_theo_toc_do() {
+        let c = Client::new("k", None, false);
+        let two: Vec<String> = c.models[..2].to_vec();
+        let ms = |v: [u64; 2]| v.map(Duration::from_millis);
+        // Model dự phòng vừa được gọi 50 ms thì model chính trả lời: chưa chứng tỏ được là nó nhanh.
+        c.clock(&two, &ms([1050, 50]), 0);
+        assert_eq!(c.fastest_first(two.clone()), two);
+        // Model chính im 1,5 giây, model dự phòng trả lời sau nửa giây: đổi chỗ.
+        c.clock(&two, &ms([1500, 500]), 1);
+        assert_eq!(c.fastest_first(two.clone())[0], two[1]);
+        // Model chính nhanh trở lại thì lại đứng đầu.
+        (0..4).for_each(|_| c.clock(&two, &ms([400, 400]), 0));
+        assert_eq!(c.fastest_first(two.clone()), two);
+    }
 
     #[test]
     fn phan_loai_loi() {

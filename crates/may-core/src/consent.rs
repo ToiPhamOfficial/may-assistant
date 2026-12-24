@@ -27,7 +27,7 @@ pub fn consent(client: &Arc<Client>, question: &str, pcm: &[i16], cancel: &Cance
         "generationConfig": {"temperature": 0, "maxOutputTokens": 200}
     });
     let mut out = None;
-    client.stream(&body, cancel, |p: &Value| {
+    client.stream(&body, cancel, true, |p: &Value| {
         let a = &p["functionCall"]["args"];
         if a.is_object() {
             crate::log::write(|| format!("trả lời bằng giọng: {a}"));
