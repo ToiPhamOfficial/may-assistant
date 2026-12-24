@@ -43,4 +43,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" goi/May.exe goi/SHA256.txt --title "Mây $GITHUB_REF_NAME" --notes-file docs/PHAT-HANH.md
+          v="$GITHUB_REF_NAME"
+          # Bấm "Publish release" trên trang GitHub cũng tạo ra tag, lúc đó bản phát hành đã có sẵn và chỉ thiếu tệp.
+          if gh release view "$v" >/dev/null 2>&1; then
+            gh release upload "$v" goi/May.exe goi/SHA256.txt --clobber
+            gh release edit "$v" --title "Mây $v" --notes-file docs/PHAT-HANH.md
+          else
+            gh release create "$v" goi/May.exe goi/SHA256.txt --title "Mây $v" --notes-file docs/PHAT-HANH.md
+          fi
