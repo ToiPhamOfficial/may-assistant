@@ -70,7 +70,17 @@ impl Uia {
         self.ask(move |c| at(c, x, y)).get(PATIENCE).flatten()
     }
     pub fn focused(&self) -> Option<Element> {
-        self.ask(|c| read(&unsafe { c.ui.GetFocusedElementBuildCache(&c.cache) }.ok()?)).get(PATIENCE).flatten()
+        self.ask(|c| {
+            let e = unsafe { c.ui.GetFocusedElementBuildCache(&c.cache) }.ok()?;
+            let mut found = read(&e)?;
+            // Ô bảng tính cũng là một mục dữ liệu, nhưng gõ được.
+            if found.role == Role::ListItem && cell(&e) {
+                found.role = Role::Edit;
+            }
+            Some(found)
+        })
+        .get(PATIENCE)
+        .flatten()
     }
     /// Liệt kê các nút trong một cửa sổ.
     pub fn outline(&self, w: HWND) -> Later<'_, Outline> {
@@ -194,6 +204,16 @@ fn cache(ui: &IUIAutomation) -> windows::core::Result<IUIAutomationCacheRequest>
             c.AddProperty(p)?;
         }
         Ok(c)
+    }
+}
+
+/// Ô trong bảng tính hay lưới dữ liệu mà người dùng sửa được.
+fn cell(e: &IUIAutomationElement) -> bool {
+    unsafe {
+        e.CachedControlType().is_ok_and(|t| t == UIA_DataItemControlTypeId)
+            && e.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
+                .and_then(|v| v.CurrentIsReadOnly())
+                .is_ok_and(|ro| !ro.as_bool())
     }
 }
 

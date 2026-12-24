@@ -466,3 +466,22 @@ fn chay_dua_o_buoc_dau_roi_uu_tien_ben_nhanh() {
     assert_eq!(seen[..2].iter().filter(|b| **b).count(), 1);
     assert_eq!(seen[2..], [true, true], "{seen:?}");
 }
+
+#[test]
+fn con_tro_khong_o_o_nhap_thi_khong_go() {
+    let s = serve(|_, i| match i {
+        0 => calls(&[("type_text", json!({"text": "xin chào"})), ("done", json!({"message": "Xong."}))]),
+        _ => calls(&[("done", json!({"message": "Mình không thấy ô nhập."}))]),
+    });
+    let r = rig(&s, true);
+    let on = |role| Some(Element { name: "Thư của mẹ".into(), role, ..Default::default() });
+    *r.desk.element.lock().unwrap() = on(Role::ListItem);
+    assert_eq!(r.text("viết xin chào").message, "Mình không thấy ô nhập.");
+    assert!(r.ops().is_empty());
+    assert!(s.seen.lock().unwrap().last().unwrap().1.to_string().contains("not typed: the keyboard is on item"));
+
+    let s = serve(|_, _| calls(&[("type_text", json!({"text": "xin chào"})), ("done", json!({"message": "Xong."}))]));
+    let r = rig(&s, true);
+    *r.desk.element.lock().unwrap() = on(Role::Edit);
+    assert_eq!((r.text("viết xin chào").message.as_str(), r.ops().len()), ("Xong.", 1));
+}

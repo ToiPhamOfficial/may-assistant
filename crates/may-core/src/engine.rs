@@ -265,6 +265,7 @@ impl Engine {
         let mut empty = 0;
         let mut doubted = false;
         let mut nudges = 0;
+        let mut astray = 0;
         self.ui.emit(UiEvent::Thinking);
 
         for step in 0..MAX_STEPS {
@@ -289,6 +290,7 @@ impl Engine {
                 before: None,
                 doubted: &mut doubted,
                 nudges: &mut nudges,
+                astray: &mut astray,
             };
             let mut text = String::new();
             // Có danh sách nút thật thì hai model giỏi ngang nhau, cho chạy đua ở bước đầu là lúc người dùng đang chờ.
@@ -399,14 +401,9 @@ pub fn controls_text(s: &Shot) -> Option<String> {
             continue;
         }
         let kind = match e.role {
-            Role::Button => "button",
-            Role::Link => "link",
-            Role::MenuItem => "menu",
-            Role::ListItem => "item",
-            Role::Toggle => "switch",
             Role::Edit if e.password => "password field",
-            Role::Edit => "field",
             Role::Other => continue,
+            r => role_name(r),
         };
         let state = match e.on {
             Some(true) => " ON",
@@ -475,6 +472,18 @@ fn drop_old_images(contents: &mut [Value]) {
     }
 }
 
+fn role_name(r: Role) -> &'static str {
+    match r {
+        Role::Button => "button",
+        Role::Link => "link",
+        Role::MenuItem => "menu",
+        Role::ListItem => "item",
+        Role::Toggle => "switch",
+        Role::Edit => "field",
+        Role::Other => "thing",
+    }
+}
+
 /// Trạng thái trong một lượt trả lời của AI.
 struct Turn<'a> {
     eng: &'a Engine,
@@ -497,6 +506,8 @@ struct Turn<'a> {
     doubted: &'a mut bool,
     /// Số lần đã nhắc AI làm nốt phần còn dở.
     nudges: &'a mut u32,
+    /// Số lần đã chặn gõ chữ vì con trỏ không nằm trong ô nhập.
+    astray: &'a mut u32,
 }
 
 impl Turn<'_> {
@@ -617,6 +628,19 @@ impl Turn<'_> {
         }
         self.unsure_switch |=
             matches!(&a, Action::Click { switch: Some(_), .. }) && element.as_ref().is_none_or(|e| e.on.is_none());
+        // Gõ khi con trỏ đang ở một danh sách thư chẳng hạn thì từng chữ cái thành phím tắt. Vài ứng dụng khai sai
+        // loại ô nên chỉ chặn hai lần, để Mây không bị kẹt.
+        if let (Action::Type { .. }, Some(e)) = (&a, &element)
+            && !matches!(e.role, Role::Edit | Role::Other)
+            && *self.astray < 2
+        {
+            *self.astray += 1;
+            return Err(format!(
+                "not typed: the keyboard is on {} {:?}, not in a text field. Click the text field first, then type.",
+                role_name(e.role),
+                e.name
+            ));
+        }
         if let Action::OpenApp(n) = &a
             && is_shell(n)
         {

@@ -170,9 +170,16 @@ impl Client {
         models.iter().filter(|m| r.get(*m).is_none_or(|t| *t <= now)).cloned().collect()
     }
 
-    fn clock(&self, model: &str, d: Duration) {
-        let ms = d.as_millis() as f32;
-        self.speed.lock().unwrap().entry(model.to_string()).and_modify(|v| *v += (ms - *v) * 0.4).or_insert(ms);
+    /// Ghi lại tốc độ sau một cuộc đua. `took` là thời gian mỗi model đã chạy cho tới lúc bên thắng trả lời.
+    fn clock(&self, running: &[String], took: &[Duration], winner: usize) {
+        let mut s = self.speed.lock().unwrap();
+        for (i, (m, d)) in running.iter().zip(took).enumerate() {
+            let ms = d.as_millis() as f32;
+            // Bên thua chỉ biết là chậm hơn chừng này. Nó mới được gọi thì con số ấy chẳng nói lên điều gì.
+            if i == winner || *d >= took[winner] && s.get(m).is_none_or(|v| ms > *v) {
+                s.entry(m.clone()).and_modify(|v| *v += (ms - *v) * 0.4).or_insert(ms);
+            }
+        }
     }
 
     /// Hôm nay model nào nhanh hơn hẳn thì cho đứng trước. Chênh ít thì giữ thứ tự ưu tiên.
@@ -250,8 +257,7 @@ impl Client {
                     if winner.is_none() {
                         winner = Some(i);
                         first = start.elapsed();
-                        // Bên thua thì ít nhất cũng đã chậm tới chừng này.
-                        running.iter().zip(&begun).for_each(|(m, t)| self.clock(m, t.elapsed()));
+                        self.clock(&running, &begun.iter().map(|t| t.elapsed()).collect::<Vec<_>>(), i);
                     }
                     let go = on_part(&p);
                     parts.push(p);
@@ -466,6 +472,22 @@ fn classify(code: u16, body: &str) -> ApiError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn xep_hang_theo_toc_do() {
+        let c = Client::new("k", None, false);
+        let two: Vec<String> = c.models[..2].to_vec();
+        let ms = |v: [u64; 2]| v.map(Duration::from_millis);
+        // Model dự phòng vừa được gọi 50 ms thì model chính trả lời: chưa chứng tỏ được là nó nhanh.
+        c.clock(&two, &ms([1050, 50]), 0);
+        assert_eq!(c.fastest_first(two.clone()), two);
+        // Model chính im 1,5 giây, model dự phòng trả lời sau nửa giây: đổi chỗ.
+        c.clock(&two, &ms([1500, 500]), 1);
+        assert_eq!(c.fastest_first(two.clone())[0], two[1]);
+        // Model chính nhanh trở lại thì lại đứng đầu.
+        (0..4).for_each(|_| c.clock(&two, &ms([400, 400]), 0));
+        assert_eq!(c.fastest_first(two.clone()), two);
+    }
 
     #[test]
     fn phan_loai_loi() {
