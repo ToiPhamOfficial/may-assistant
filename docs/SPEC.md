@@ -42,6 +42,7 @@ nên không thử được với AI thật. Thà chưa có còn hơn đưa ra m�
 | Như trên, kèm danh sách nút | `gemini-3.5-flash-lite` | 10/10 đúng, trung vị 0,91 s |
 | Như trên, cho hai model chạy đua | `3.5` và `3.1-flash-lite` | 9/10 đúng, trung vị 0,74 s |
 | 10 yêu cầu đó bằng **giọng nói**, tính từ lúc dứt lời | `3.5` và `3.1-flash-lite` | 9/10 đúng, trung vị 1,39 s, chậm nhất 1,48 s |
+| 5 yêu cầu trên trang web thật trong Edge, kèm danh sách nút | `3.5` và `3.1-flash-lite` | 5/5 đúng, trung vị 0,73 s |
 | Hiểu câu đồng ý hoặc từ chối bằng giọng tổng hợp | `gemini-3.5-flash-lite` | 5/5 câu, 0,75–1,03 s |
 | Đọc tiếng Việt, tiếng đầu tiên | `gemini-3.8-flash-lite-tts` | 0,57 s |
 
@@ -57,13 +58,16 @@ Các kết luận kéo theo thiết kế:
 
 ## 3. Mục tiêu đo được
 
-| Mục tiêu | Ngưỡng |
-| --- | --- |
-| Từ lúc nói xong tới hành động đầu tiên | trung vị ≤ 1,5 s |
-| Lệnh xử lý ngay trên máy ("mở notepad", "tăng âm lượng") | ≤ 50 ms |
-| RAM khi nghỉ | ≤ 40 MB |
-| CPU khi nghỉ | ≤ 1% |
-| Dung lượng file chạy | ≤ 15 MB |
+| Mục tiêu | Ngưỡng | Đo được 24/12/2026 |
+| --- | --- | --- |
+| Từ lúc nói xong tới hành động đầu tiên | trung vị ≤ 1,5 s | trung vị 1,39 s (giọng tổng hợp, ảnh Windows thật) |
+| Lệnh xử lý ngay trên máy ("mở notepad", "tăng âm lượng") | ≤ 50 ms | 83–109 ms tới khi cửa sổ Notepad hiện ra, tính cả thời gian Windows mở Notepad |
+| RAM khi nghỉ | ≤ 40 MB | 29 MB, trong đó riêng của Mây 5 MB |
+| CPU khi nghỉ | ≤ 1% | 0,3–0,5% của một nhân |
+| Dung lượng file chạy | ≤ 15 MB | 3 MB |
+
+RAM, CPU và lệnh nhanh đo trên máy Windows của GitHub Actions. Những thứ **chưa** đo được: micro và loa thật, và AI thật chạy cùng lúc
+với Windows thật (CI dùng máy chủ AI giả lập để không phải để khóa trong kho mã công khai).
 
 ## 4. An toàn và riêng tư
 
