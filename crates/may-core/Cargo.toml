@@ -13,3 +13,6 @@ base64.workspace = true
 ureq = { version = "3", default-features = false, features = ["native-tls"] }
 jpeg-encoder = { version = "0.7.1", features = ["simd"] }
 fast_image_resize = "6.2.0"
+
+[dev-dependencies]
+may-test = { path = "../may-test" }

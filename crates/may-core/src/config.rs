@@ -52,6 +52,8 @@ pub struct Config {
     /// Vị trí bé Mây, tính theo phần nghìn màn hình.
     pub pos: Option<(i32, i32)>,
     pub onboarded: bool,
+    /// Bé Mây luôn hiện trên màn hình, hay chỉ hiện khi được gọi.
+    pub show_bot: bool,
 }
 
 impl Default for Config {
@@ -70,6 +72,7 @@ impl Default for Config {
             models: vec![],
             pos: None,
             onboarded: false,
+            show_bot: true,
         }
     }
 }

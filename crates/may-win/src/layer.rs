@@ -13,6 +13,8 @@ pub struct Layer {
     size: (i32, i32),
     pub pos: (i32, i32),
     pub shown: bool,
+    /// Luôn nằm trên các cửa sổ khác.
+    pub top: bool,
 }
 
 impl Layer {
@@ -32,6 +34,7 @@ impl Layer {
                 size: (0, 0),
                 pos: (0, 0),
                 shown: false,
+                top: true,
             }
         }
     }
@@ -117,7 +120,7 @@ impl Layer {
             unsafe {
                 let _ = SetWindowPos(
                     self.hwnd,
-                    Some(HWND_TOPMOST),
+                    Some(if self.top { HWND_TOPMOST } else { HWND_TOP }),
                     0,
                     0,
                     0,

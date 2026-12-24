@@ -343,7 +343,7 @@ impl Panel {
             p.button(Id::Yes, yes, r(x, y, bw, 38.0), true);
             let nw = p.button_w(no);
             p.button(Id::No, no, r(x + bw + 10.0, y, nw, 38.0), false);
-            let hint = if a.grave { "Phím: C là có, Esc là không" } else { "Phím: Enter hoặc Esc" };
+            let hint = if a.grave { "Phím: Ctrl + Enter hoặc Esc" } else { "Phím: Enter hoặc Esc" };
             p.label(hint, x + bw + nw + 24.0, y + 10.5, 12.5, false, true);
         }
         if self.tips

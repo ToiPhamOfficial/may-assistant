@@ -138,9 +138,10 @@ fn main() {
         (Mark::Note, "Bước 2: kéo chuột chọn vùng bạn muốn chụp rồi thả ra"),
     ] {
         let mut probe = Canvas::new(1.0, 1.0, k, &mut g);
-        let ((w, h), _) = may_ui::marks::measure(&mut probe, mark, s);
+        let l = may_ui::marks::layout(&mut probe, mark, s, Default::default());
+        let (w, h) = l.size;
         let mut top = Canvas::new(w, h, k, &mut m);
-        may_ui::marks::mark(&mut top, mark, s, 1.0);
+        may_ui::marks::mark(&mut top, mark, &l, 1.0);
         paste(&mut c, &top, x, 20.0);
         x += w + 6.0;
     }
