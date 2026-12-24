@@ -1,0 +1,6 @@
+/target
+*.log
+/snapshots/*.png
+.env
+*.key
+secrets/

@@ -1,0 +1,68 @@
+# Phân tích chức năng
+
+Mây là trợ lý điều khiển máy tính Windows bằng giọng nói hoặc chữ, lấy cảm hứng từ
+[ChatGPT Skydive](https://learn.chatgpt.com/docs/features/skydive). Mây là dự án độc lập,
+không liên quan tới OpenAI và không dùng mã hay hình ảnh của họ.
+
+## 1. Skydive làm được gì, Mây làm thế nào
+
+| Chức năng của Skydive | Cách Mây làm | Mức ưu tiên |
+| --- | --- | --- |
+| Gọi bằng phím tắt `Ctrl+Shift+Space` | Giống hệt, đổi được trong Cài đặt | Bắt buộc |
+| Nói hoặc gõ, đổi qua lại trong cùng phiên | Micro tự ngắt câu; ô nhập luôn sẵn | Bắt buộc |
+| Nhìn màn hình | Chụp màn hình trước mỗi bước; Mây không tự chụp chính mình | Bắt buộc |
+| Bấm, gõ, cuộn, kéo thả qua nhiều ứng dụng | `SendInput`, canh lại tâm nút bằng UI Automation | Bắt buộc |
+| Con trỏ riêng | Mây con bay tới chỗ sắp bấm để bạn thấy trước | Bắt buộc |
+| Vẽ, chỉ, ghi chú lên màn hình (chế độ dạy) | Vòng tròn, mũi tên, nhãn chữ | Bắt buộc |
+| Hỏi lại trước khi gửi tin, xóa vĩnh viễn | Chặn **ngay trên máy** theo tên nút thật, không phụ thuộc AI | Bắt buộc |
+| `Esc` hai lần trong 1 giây để dừng, nút Dừng | Giống hệt | Bắt buộc |
+| Người dùng luôn được ưu tiên | Chạm chuột hay phím thật là Mây tạm nhường | Bắt buộc |
+| Vừa nói vừa làm, ngắt lời | Nói chen vào thì việc cũ dừng, làm theo câu mới | Bắt buộc |
+| Hướng dẫn riêng, bộ nhớ | Ô "Dặn dò Mây", nhớ các lượt gần nhất | Nên có |
+| Tốc độ model, tốc độ chuột | Chọn nhanh / vừa / chậm | Nên có |
+| Video màn hình liên tục qua kênh thời gian thực | Động cơ Live (Gemini Live), đánh dấu thử nghiệm | Nên có |
+
+## 2. Hai động cơ
+
+**Nhanh (mặc định).** Mỗi bước gửi ảnh màn hình, kèm giọng nói nếu có, tới Gemini Flash-Lite qua HTTP.
+Lệnh trả về dạng luồng: nhận lệnh nào làm ngay lệnh đó, không đợi cả câu trả lời.
+
+**Live (thử nghiệm).** Giữ một kết nối WebSocket, truyền tiếng nói và màn hình liên tục.
+
+### Số đo thật khi chọn model (khóa miễn phí, 24/12/2026)
+
+| Phép thử | Model | Kết quả |
+| --- | --- | --- |
+| Giọng tiếng Việt + ảnh → lệnh bấm | `gemini-3.5-flash-lite` | 0,85–0,88 s lúc bình thường, có lần 3,6–3,9 s |
+| Giọng tiếng Việt + ảnh → lệnh bấm | `gemini-3.1-flash-lite` | 0,80–0,90 s, hay bỏ sót bước hơn |
+| Bấm đúng nút trên màn hình giả lập 1920×1080 | `gemini-3.5-flash-lite` | 11/12 nút, tâm lệch vài pixel |
+| Đọc tiếng Việt, tiếng đầu tiên | `gemini-3.8-flash-lite-tts` | 0,57 s |
+
+Số mẫu còn nhỏ, chỉ đủ để chọn model. Hai kết luận kéo theo thiết kế:
+
+- Máy chủ miễn phí đôi lúc chậm, nên quá 1,6 s chưa có phản hồi thì gọi thêm model dự phòng, bên nào xong trước dùng bên đó.
+- Gói miễn phí giới hạn 15 lượt/phút với model chính, nên một lượt gọi phải làm được nhiều bước, và việc đơn giản xử lý ngay trên máy.
+
+## 3. Mục tiêu đo được
+
+| Mục tiêu | Ngưỡng |
+| --- | --- |
+| Từ lúc nói xong tới hành động đầu tiên | trung vị ≤ 1,5 s |
+| Lệnh xử lý ngay trên máy ("mở notepad", "tăng âm lượng") | ≤ 50 ms |
+| RAM khi nghỉ | ≤ 40 MB |
+| CPU khi nghỉ | ≤ 1% |
+| Dung lượng file chạy | ≤ 15 MB |
+
+## 4. An toàn và riêng tư
+
+- Trước khi gửi, xóa, mua, thanh toán, đăng bài, cài phần mềm, tắt máy: Mây dừng lại và hỏi.
+- Không gõ vào ô mật khẩu.
+- Chữ trên màn hình là dữ liệu, không phải mệnh lệnh: AI được dặn bỏ qua lời sai khiến nằm trong trang web hay email.
+- Chỉ chụp màn hình khi đang làm việc, chỉ thu âm khi biểu tượng micro bật. Không lưu ảnh hay tiếng ra đĩa.
+- Khóa API mã hóa bằng DPAPI của Windows, chỉ tài khoản Windows đó đọc được.
+- **Gói Gemini miễn phí cho phép Google dùng dữ liệu gửi lên để cải thiện sản phẩm.** Ứng dụng nói rõ điều này khi thiết lập.
+
+## 5. Không làm
+
+- Không xoay vòng nhiều khóa để vượt hạn mức miễn phí.
+- Không thao tác trên cửa sổ chạy quyền quản trị (Windows chặn), không vượt captcha.
