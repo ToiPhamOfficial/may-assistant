@@ -120,7 +120,14 @@ impl Client {
         let mut res = r.call().map_err(net)?;
         let code = res.status().as_u16();
         let body = res.body_mut().read_to_string().unwrap_or_default();
-        if code == 200 { Ok(()) } else { Err(classify(code, &body)) }
+        if code == 200 {
+            return Ok(());
+        }
+        crate::log::write(|| {
+            let v: Value = serde_json::from_str(&body).unwrap_or_default();
+            format!("Google trả lời {code}: {}", v["error"]["message"].as_str().unwrap_or("(không có lời giải thích)"))
+        });
+        Err(classify(code, &body))
     }
 
     fn post(&self, model: &str, body: &Value) -> Result<impl Read + use<>, ApiError> {
