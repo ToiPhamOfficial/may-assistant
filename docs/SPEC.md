@@ -37,17 +37,22 @@ nên không thử được với AI thật. Thà chưa có còn hơn đưa ra m�
 
 | Phép thử | Model | Kết quả |
 | --- | --- | --- |
-| Giọng tiếng Việt + ảnh → lệnh bấm | `gemini-3.5-flash-lite` | 0,85–0,88 s lúc bình thường, có lần 3,6–3,9 s |
-| Giọng tiếng Việt + ảnh → lệnh bấm | `gemini-3.1-flash-lite` | 0,80–0,90 s, hay bỏ sót bước hơn |
 | Bấm đúng nút trên màn hình giả lập 1920×1080 | `gemini-3.5-flash-lite` | 11/12 nút, tâm lệch vài pixel |
 | 10 yêu cầu trên ảnh Cài đặt Windows thật, chỉ gửi ảnh | `gemini-3.5-flash-lite` | 6/10 đúng, trung vị 0,82 s |
-| 10 yêu cầu trên ảnh Cài đặt Windows thật, kèm danh sách nút | `gemini-3.5-flash-lite` | 10/10 đúng, trung vị 0,91 s |
+| Như trên, kèm danh sách nút | `gemini-3.5-flash-lite` | 10/10 đúng, trung vị 0,91 s |
+| Như trên, cho hai model chạy đua | `3.5` và `3.1-flash-lite` | 9/10 đúng, trung vị 0,74 s |
+| 10 yêu cầu đó bằng **giọng nói**, tính từ lúc dứt lời | `3.5` và `3.1-flash-lite` | 9/10 đúng, trung vị 1,39 s, chậm nhất 1,48 s |
 | Hiểu câu đồng ý hoặc từ chối bằng giọng tổng hợp | `gemini-3.5-flash-lite` | 5/5 câu, 0,75–1,03 s |
 | Đọc tiếng Việt, tiếng đầu tiên | `gemini-3.8-flash-lite-tts` | 0,57 s |
 
-Số mẫu còn nhỏ, chỉ đủ để chọn model. Model ghi ở bảng là model chính, lúc nó chậm thì model dự phòng có thể trả lời thay. Hai kết luận kéo theo thiết kế:
+Số mẫu còn nhỏ, chỉ đủ để chọn model. Giọng nói là giọng tổng hợp. Câu sai ở hai dòng chạy đua là bấm vào công tắc vốn đang bật sẵn;
+ứng dụng đọc trạng thái thật từ Windows nên chặn được cú bấm đó. Lúc máy chủ miễn phí đông, cùng phép thử này từng lên tới 2–4 s.
 
-- Máy chủ miễn phí đôi lúc chậm, nên quá 1,6 s chưa có phản hồi thì gọi thêm model dự phòng, bên nào xong trước dùng bên đó.
+Các kết luận kéo theo thiết kế:
+
+- Bước đầu tiên là lúc người dùng ngồi chờ, nên gọi hai model cùng lúc, bên nào xong trước dùng bên đó. Chỉ làm vậy khi có danh sách nút, vì thiếu nó thì model nhỏ hay đoán sai.
+- Các bước sau chỉ gọi model đang nhanh hơn. Quá 1 s chưa có phản hồi thì gọi thêm model dự phòng.
+- Lời đã nghe được AI ghi kèm ngay trong lệnh đầu tiên. Lúc đầu nó là một công cụ riêng, và có model gọi xong là dừng, mất thêm hẳn một lượt.
 - Gói miễn phí giới hạn 15 lượt/phút với model chính, nên một lượt gọi phải làm được nhiều bước, và việc đơn giản xử lý ngay trên máy.
 
 ## 3. Mục tiêu đo được

@@ -364,6 +364,17 @@ fn cong_tac_da_dung_y_thi_khong_bam() {
     *r.desk.element.lock().unwrap() = Some(Element { role: Role::Toggle, on: Some(true), ..Default::default() });
     r.text("tắt vị trí");
     assert_eq!(r.ops().len(), 1);
+
+    // AI quên nói muốn bật hay tắt: không bấm bừa, cho nó biết trạng thái thật rồi hỏi lại.
+    let s = serve(|_, i| match i {
+        0 => calls(&[("click", json!({"x": 500, "y": 500, "target": "Vị trí"})), ("done", json!({"message": "ok"}))]),
+        _ => calls(&[("done", json!({"message": "Vị trí đang bật sẵn rồi."}))]),
+    });
+    let r = rig(&s, true);
+    r.desk.element.lock().unwrap().replace(Element { role: Role::Toggle, on: Some(true), ..Default::default() });
+    assert!(r.text("bật vị trí").ok);
+    assert!(r.ops().is_empty());
+    assert!(s.seen.lock().unwrap().last().unwrap().1.to_string().contains("it is ON right now"));
 }
 
 #[test]
@@ -410,4 +421,48 @@ fn danh_sach_nut_bot_o_lap_lai() {
     let t = controls_text(&Shot { area: Rect::new(0, 0, 1000, 1000), controls, ..Default::default() }).unwrap();
     assert_eq!((t.matches("\"Name\"").count(), t.matches("\"Size\"").count()), (1, 1), "{t}");
     assert!(t.contains("tệp 39") && t.contains("button \"New\"") && t.contains("Ô tìm"), "{t}");
+}
+
+#[test]
+fn nghe_va_lam_trong_cung_mot_luot() {
+    let s = serve(|_, _| {
+        calls(&[
+            ("open_app", json!({"heard": "Mở Notepad giúp mình", "name": "notepad"})),
+            ("done", json!({"heard": "-", "message": "Xong rồi nè."})),
+        ])
+    });
+    let r = rig(&s, false);
+    let rep = r.eng.run(Input::Voice(vec![0; 1600]), &Cancel::default(), &Gate::opened());
+    assert_eq!((rep.asked.as_str(), rep.steps, rep.actions), ("Mở Notepad giúp mình", 1, 1));
+    assert_eq!(r.ops(), [Op::OpenApp("notepad".into())]);
+    let heard: Vec<_> =
+        r.ui.events.lock().unwrap().iter().filter(|e| matches!(e, UiEvent::Heard(_))).cloned().collect();
+    assert_eq!(heard, [UiEvent::Heard("Mở Notepad giúp mình".into())]);
+}
+
+#[test]
+fn chay_dua_o_buoc_dau_roi_uu_tien_ben_nhanh() {
+    let s = serve(|p, _| {
+        let mut c = calls(&[("scroll", json!({"x": 1, "y": 1, "direction": "down"}))]);
+        if p.contains("3.5") {
+            c.1 = 700;
+        }
+        c
+    });
+    let r = rig(&s, false);
+    *r.desk.element.lock().unwrap() =
+        Some(Element { name: "Nút".into(), role: Role::Button, rect: Rect::new(0, 0, 50, 50), ..Default::default() });
+    let c = Cancel::default();
+    let t = Instant::now();
+    std::thread::scope(|k| {
+        k.spawn(|| r.eng.run(Input::Text("cuộn mãi".into()), &c, &Gate::opened()));
+        while s.seen.lock().unwrap().len() < 4 && t.elapsed() < Duration::from_secs(8) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        c.cancel();
+    });
+    let seen: Vec<bool> = s.seen.lock().unwrap().iter().take(4).map(|(p, _)| p.contains("3.1-flash-lite")).collect();
+    // Bước một gọi cả hai, từ bước hai gọi thẳng bên nhanh hơn.
+    assert_eq!(seen[..2].iter().filter(|b| **b).count(), 1);
+    assert_eq!(seen[2..], [true, true], "{seen:?}");
 }

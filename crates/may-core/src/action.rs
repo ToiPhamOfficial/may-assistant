@@ -50,7 +50,6 @@ pub struct Pt {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
-    Heard(String),
     Click {
         at: Pt,
         button: Button,
@@ -112,10 +111,7 @@ impl Action {
 
     /// Có tác động lên máy, khác với chỉ nói hay chỉ vẽ.
     pub fn touches_pc(&self) -> bool {
-        !matches!(
-            self,
-            Action::Heard(_) | Action::Done { .. } | Action::Show { .. } | Action::ClearMarks | Action::Wait(_)
-        )
+        !matches!(self, Action::Done { .. } | Action::Show { .. } | Action::ClearMarks | Action::Wait(_))
     }
 
     pub fn parse(name: &str, a: &Value) -> Result<Action, String> {
@@ -139,7 +135,6 @@ impl Action {
             }
         };
         Ok(match name {
-            "heard" => Action::Heard(s("text")),
             "click" => Action::Click {
                 at: pt("x", "y")?,
                 button: match s("button").as_str() {
@@ -204,7 +199,6 @@ impl Action {
     /// Mô tả ngắn để hiện trong bong bóng lúc đang làm.
     pub fn label(&self) -> String {
         match self {
-            Action::Heard(t) => t.clone(),
             Action::Click { target, count, button, .. } => {
                 let v = match (button, count) {
                     (Button::Right, _) => "Bấm chuột phải",
@@ -286,11 +280,21 @@ pub fn web_url(s: &str) -> Option<String> {
     (host.contains('.') && port_ok).then(|| format!("https://{s}"))
 }
 
-/// Khai báo công cụ gửi cho Gemini. `heard` chỉ có khi người dùng nói, để khỏi phí lượt gọi khi gõ chữ.
+/// Khai báo công cụ gửi cho Gemini. Khi người dùng nói, mỗi lệnh có thêm ô `heard` để AI ghi lại lời đã nghe.
+/// Không làm thành một công cụ riêng: có model gọi xong công cụ đó là dừng, mất thêm hẳn một lượt mới chịu làm.
 pub fn declarations(voice: bool) -> Value {
     let mut all = every_tool();
-    if !voice && let Some(a) = all.as_array_mut() {
-        a.retain(|d| d["name"] != "heard");
+    if voice && let Some(a) = all.as_array_mut() {
+        for d in a {
+            let p = &mut d["parameters"];
+            p["type"] = json!("OBJECT");
+            p["properties"]["heard"] = json!({"type": "STRING", "description":
+                "What the user said, word for word, in the language they spoke. From the second call on just write -"});
+            match p["required"].as_array_mut() {
+                Some(r) => r.insert(0, json!("heard")),
+                None => p["required"] = json!(["heard"]),
+            }
+        }
     }
     all
 }
@@ -311,14 +315,8 @@ fn every_tool() -> Value {
     };
     json!([
         f(
-            "heard",
-            "Only when the user spoke: call this FIRST with the exact transcript.",
-            json!({"text": text("transcript in the spoken language")}),
-            &["text"]
-        ),
-        f(
             "open_app",
-            "Open or switch to an installed app. Always prefer this over clicking icons or the Start menu.",
+            "Open or switch to an installed app. Always prefer this over clicking icons or the Start menu. Never call it for the app that is already the active window.",
             json!({"name": text("app name, e.g. notepad, chrome, word, cài đặt")}),
             &["name"]
         ),
@@ -412,6 +410,7 @@ mod tests {
         let sample = json!({"text": "a", "name": "a", "url": "a.vn", "x": 1, "y": 1, "x1": 1, "y1": 1, "x2": 1, "y2": 1, "keys": "a", "op": "close", "percent": 5, "ms": 5, "mark": "note", "message": "a", "direction": "up", "target": "a"});
         for d in declarations(true).as_array().unwrap() {
             let n = d["name"].as_str().unwrap();
+            assert_eq!(d["parameters"]["required"][0], "heard", "{n}");
             assert!(Action::parse(n, &sample).is_ok(), "{n}");
         }
     }

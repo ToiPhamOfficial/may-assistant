@@ -158,7 +158,11 @@ impl Panel {
             _ if moving => 16,
             Mood::Listen | Mood::Talk | Mood::Happy => 28,
             Mood::Think | Mood::Work | Mood::Ask | Mood::Oops => 33,
-            Mood::Sleep => 125,
+            Mood::Sleep => 200,
+            // Không ai đụng tới thì chỉ nhấp nhô rất khẽ, vẽ thưa cho đỡ tốn pin. Riêng lúc chớp mắt phải vẽ dày.
+            Mood::Idle if small && self.t - self.last > 3.0 => {
+                if [0.0, 0.1, 0.2].iter().any(|d| bot::blink(self.t + d) > 0.0) { 45 } else { 200 }
+            }
             Mood::Idle if small => 90,
             Mood::Idle => 50,
         }
