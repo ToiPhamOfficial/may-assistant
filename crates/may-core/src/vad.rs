@@ -25,8 +25,12 @@ pub struct Vad {
     pre: std::collections::VecDeque<i16>,
     buf: Vec<i16>,
     rest: Vec<i16>,
-    /// Hệ số ngưỡng. Tăng lên khi Mây đang nói qua loa để không tự nghe tiếng mình.
-    pub guard: f32,
+    /// Độ to (RMS, thang mẫu 16 bit) của tiếng Mây đang phát ra loa, 0 là đang im.
+    pub playing: f32,
+    /// Đỉnh của `playing` trong khoảng nửa giây vừa rồi, vì tiếng từ loa tới micro trễ một chút.
+    played: f32,
+    /// Micro nghe tiếng loa to gấp mấy lần lúc phát. Tự học dần theo từng máy, đeo tai nghe thì về gần 0.
+    echo: f32,
     pub level: f32,
 }
 
@@ -48,7 +52,10 @@ impl Default for Vad {
             pre: Default::default(),
             buf: vec![],
             rest: vec![],
-            guard: 1.0,
+            playing: 0.0,
+            played: 0.0,
+            // Chưa biết máy vọng cỡ nào thì cứ coi là vọng rất to.
+            echo: 2.0,
             level: 0.0,
         }
     }
@@ -70,18 +77,36 @@ impl Vad {
         let mean = f.iter().map(|s| *s as f32).sum::<f32>() / f.len() as f32;
         let rms = (f.iter().map(|s| (*s as f32 - mean).powi(2)).sum::<f32>() / f.len() as f32).sqrt();
         self.level = (rms / 6000.0).min(1.0);
-        let on_th = (self.noise * 3.0).clamp(220.0, 3000.0) * self.guard;
+        self.played = self.playing.max(self.played * 0.96);
+        let talking = self.played > 60.0;
+        let mut on_th = (self.noise * 3.0).clamp(220.0, 3000.0);
+        if talking {
+            on_th = on_th.max(self.played * self.echo * 2.0);
+        }
         let off_th = on_th * 0.6;
         if !self.speech {
-            // Nền ồn: hạ nhanh, nâng chậm.
-            let k = if rms < self.noise { 0.2 } else { 0.01 };
-            self.noise += (rms - self.noise) * k;
+            if talking {
+                // Bám theo đỉnh tiếng vọng: lên nhanh, xuống chậm.
+                let seen = (rms / self.played).min(4.0);
+                let k = match seen > self.echo {
+                    // To hẳn hơn dự đoán thì có thể là người đang nói, đừng vội học theo.
+                    true if rms > on_th => 0.05,
+                    true => 0.5,
+                    false => 0.02,
+                };
+                self.echo += (seen - self.echo) * k;
+            } else {
+                // Nền ồn: hạ nhanh, nâng chậm.
+                let k = if rms < self.noise { 0.2 } else { 0.01 };
+                self.noise += (rms - self.noise) * k;
+            }
             self.pre.extend(f);
             while self.pre.len() > PRE {
                 self.pre.pop_front();
             }
             self.loud = if rms > on_th { self.loud + 1 } else { 0 };
-            if self.loud >= 3 {
+            // Mây đang nói thì phải nghe tiếng người đủ lâu mới coi là chen ngang.
+            if self.loud >= if talking { 6 } else { 3 } {
                 self.speech = true;
                 self.paused = false;
                 self.quiet = 0;
@@ -204,10 +229,50 @@ mod tests {
         assert!(run(&mut Vad::default(), &[(3000, 150.0)]).is_empty());
     }
 
+    /// Mây nói 6 giây qua loa, micro nghe lại trễ 160 ms và to gấp `echo` lần. Từ giây thứ 4 người dùng chen vào.
+    fn talk(echo: f32, user: f32) -> Vec<(usize, &'static str)> {
+        // Giọng nói giả: âm tiết 4 lần mỗi giây, cứ 1,2 giây nghỉ 0,3 giây.
+        let amp = |t: f32| {
+            if t < 0.0 || t % 1.5 > 1.2 { 0.0 } else { 6000.0 * (t * 4.0 * std::f32::consts::PI).sin().abs() }
+        };
+        let mut v = Vad::default();
+        let mut out = vec![];
+        run(&mut v, &[(600, 60.0)]);
+        for ms in (0..7000).step_by(10) {
+            let t = ms as f32 / 1000.0;
+            let play = if t < 6.0 { amp(t) } else { 0.0 };
+            let heard = if t - 0.16 < 6.0 { amp(t - 0.16) * echo } else { 0.0 };
+            let voice = if t > 4.0 && t < 5.0 { user } else { 0.0 };
+            v.playing = play * 0.707;
+            let pcm: Vec<i16> = (0..RATE / 100)
+                .map(|i| {
+                    let k = (ms * RATE / 1000 + i) as f32;
+                    ((k * 0.2).sin() * heard + (k * 0.11).sin() * voice + (k * 1.7).sin() * 60.0) as i16
+                })
+                .collect();
+            v.push(&pcm, |e| match e {
+                VadEvent::Start => out.push((ms, "start")),
+                VadEvent::End(_) => out.push((ms, "end")),
+                _ => {}
+            });
+        }
+        out
+    }
+
     #[test]
     fn khong_tu_nghe_tieng_minh() {
-        let mut v = Vad { guard: 6.0, ..Default::default() };
-        assert!(run(&mut v, &[(500, 50.0), (1000, 1500.0), (500, 50.0)]).is_empty());
+        // Từ đeo tai nghe tới loa ngoài mở hết cỡ sát micro.
+        for echo in [0.0, 0.05, 0.3, 0.8, 1.5] {
+            assert_eq!(talk(echo, 0.0), [], "vọng {echo}");
+        }
+    }
+
+    #[test]
+    fn van_nghe_khi_nguoi_dung_chen_ngang() {
+        for (echo, user) in [(0.0, 1500.0), (0.05, 2500.0), (0.3, 9000.0)] {
+            let ev = talk(echo, user);
+            assert!(ev.first().is_some_and(|e| e.1 == "start" && (4000..4500).contains(&e.0)), "vọng {echo}: {ev:?}");
+        }
     }
 
     #[test]

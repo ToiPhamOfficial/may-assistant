@@ -353,7 +353,6 @@ impl App {
                 self.panel.level = v.level();
             }
             let talking = talking.is_some();
-            self.ear.guard.store(talking, Ordering::Relaxed);
             if self.job.as_ref().is_some_and(|j| !j.early) {
                 // Đang làm thì bịt tai, trừ lúc chờ câu trả lời cho việc thường và Mây đã đọc xong câu hỏi.
                 let open = self.pending.as_ref().is_some_and(|p| !p.grave && p.armed) && !talking;
@@ -607,7 +606,9 @@ impl App {
         self.heard_at = Instant::now();
         self.panel.touch();
         if let Some(j) = self.job.as_ref().filter(|j| !j.early) {
-            if let (VadEvent::End(pcm), Some(p), Some(c)) = (e, &self.pending, &self.client) {
+            if let (VadEvent::End(pcm), Some(p), Some(c)) = (e, &self.pending, &self.client)
+                && !pcm.is_empty()
+            {
                 hands::consent(c.clone(), j.id, p.text.clone(), pcm, j.cancel.clone(), self.post.clone());
             }
             return;
@@ -621,6 +622,8 @@ impl App {
             }
             VadEvent::Pause(_) => {}
             VadEvent::Resume => self.cancel_job(),
+            // Ho, gõ bàn: chưa ai nói gì cả.
+            VadEvent::End(pcm) if pcm.is_empty() => self.early_used = 0,
             VadEvent::End(pcm) => {
                 self.early_used = 0;
                 if self.job.is_none() {
@@ -766,7 +769,10 @@ impl App {
             }
             Msg::Vad(e) if self.mic_want => self.vad(e),
             Msg::Vad(_) => {}
-            Msg::Voice(v) => self.voice = Some(v),
+            Msg::Voice(v) => {
+                *self.ear.voice.lock().unwrap() = Some(v.clone());
+                self.voice = Some(v);
+            }
             Msg::Consent(id, Some(yes)) if mine(id, self) && self.pending.as_ref().is_some_and(|p| !p.grave) => {
                 self.answer(yes)
             }

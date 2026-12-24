@@ -110,18 +110,20 @@ pub fn warm(client: Option<Arc<Client>>, desk: Arc<may_win::desk::WinDesk>, all:
 #[derive(Default)]
 pub struct Ear {
     pub level: AtomicU32,
-    /// Mây đang nói qua loa: nâng ngưỡng để khỏi nghe tiếng chính mình.
-    pub guard: AtomicBool,
+    /// Mây đang nói qua loa. Micro đọc độ to thật từ đây để khỏi nghe tiếng chính mình.
+    pub voice: Mutex<Option<Arc<VoiceCtl>>>,
+    /// Giữ lại giữa các lần mở micro để nhớ máy này vọng cỡ nào.
+    vad: Mutex<Vad>,
     /// Đang bận việc khác, bỏ qua mọi tiếng động.
     pub deaf: AtomicBool,
 }
 
 pub fn open_mic(ear: Arc<Ear>, post: Post) {
     thread("mo-micro", move || {
-        let mut vad = Vad::default();
         let p = post.clone();
-        let mut was_deaf = false;
+        let mut was_deaf = true;
         let r = Mic::open(move |pcm| {
+            let mut vad = ear.vad.lock().unwrap();
             let deaf = ear.deaf.load(Ordering::Relaxed);
             if deaf != was_deaf {
                 vad.reset();
@@ -131,7 +133,7 @@ pub fn open_mic(ear: Arc<Ear>, post: Post) {
                 ear.level.store(0, Ordering::Relaxed);
                 return;
             }
-            vad.guard = if ear.guard.load(Ordering::Relaxed) { 3.0 } else { 1.0 };
+            vad.playing = ear.voice.lock().unwrap().as_ref().map_or(0.0, |v| v.rms() * 32768.0);
             vad.push(pcm, |e| p.send(Msg::Vad(e)));
             ear.level.store(vad.level.to_bits(), Ordering::Relaxed);
         });
