@@ -29,6 +29,9 @@ jobs:
           cp crates/may-ui/assets/OFL.txt goi/GIAY-PHEP-PHONG-CHU.txt
           cp LICENSE goi/GIAY-PHEP.txt
           ls -l goi
+          if grep -qia 'vcruntime140' goi/May.exe; then
+            echo "May.exe còn đòi thư viện Visual C++, máy mới cài Windows sẽ không mở được"; exit 1
+          fi
           cd goi && sha256sum May.exe | tee SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
