@@ -7,7 +7,7 @@ use crate::font::Weight;
 use crate::icons::Icon;
 use crate::theme::Theme;
 use crate::widgets::{Hits, Id, Pen, Slide};
-use may_core::config::{Config, Motor, Pace};
+use may_core::config::{Config, Pace};
 use may_core::policy::AskLevel;
 
 pub const M: f32 = 24.0;
@@ -57,7 +57,7 @@ pub struct Prefs {
     pub focus: Option<Id>,
     pub hits: Hits,
     pub t: f32,
-    slides: [Slide; 7],
+    slides: [Slide; 6],
 }
 
 impl Prefs {
@@ -93,7 +93,6 @@ impl Prefs {
             on(c.autostart),
             c.pace as u8 as f32,
             c.ask as u8 as f32,
-            c.motor as u8 as f32,
             VOICES.iter().position(|v| v.0 == c.voice).unwrap_or(0) as f32,
         ];
         for (s, to) in self.slides.iter_mut().zip(v) {
@@ -102,7 +101,7 @@ impl Prefs {
     }
 
     pub fn size(&self) -> (f32, f32) {
-        (W + M * 2.0, if self.welcome { 540.0 } else { 736.0 } + M * 2.0)
+        (W + M * 2.0, if self.welcome { 540.0 } else { 686.0 } + M * 2.0)
     }
 
     /// Trả về số mili giây nên đợi trước khung hình kế tiếp.
@@ -188,10 +187,6 @@ impl Prefs {
             }
             Id::Ask(i) => {
                 self.cfg.ask = if i == AskLevel::Always as u8 { AskLevel::Always } else { AskLevel::Risky };
-                Ask::Changed
-            }
-            Id::Motor(i) => {
-                self.cfg.motor = if i == Motor::Live as u8 { Motor::Live } else { Motor::Fast };
                 Ask::Changed
             }
             Id::Speak => {
@@ -394,14 +389,10 @@ impl Prefs {
         p.segments(r(cx, y, cw, 38.0), &["Nhanh", "Vừa", "Chậm"], self.slides[3].v, Id::Pace);
         y += 50.0;
 
-        p.label("Cách kết nối", x, y + 8.0, 14.5, true, false);
-        p.segments(r(cx, y, cw, 38.0), &["Nhanh", "Liền mạch (thử)"], self.slides[5].v, Id::Motor);
-        y += 50.0;
-
         p.label("Giọng nói", x, y + 8.0, 14.5, true, false);
         let names: Vec<&str> = VOICES.iter().map(|v| v.1).collect();
         let tw = p.button_w("Nghe thử");
-        p.segments(r(cx, y, cw - tw - 10.0, 38.0), &names, self.slides[6].v, Id::Voice);
+        p.segments(r(cx, y, cw - tw - 10.0, 38.0), &names, self.slides[5].v, Id::Voice);
         p.button(Id::VoiceTest, "Nghe thử", r(cx + cw - tw, y + 2.0, tw, 34.0), false);
         y += 52.0;
 
