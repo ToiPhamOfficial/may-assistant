@@ -28,7 +28,7 @@ nên giao diện kiểm tra được bằng ảnh chụp trên Linux.
 | M5 | Danh sách nút thật cho AI, đồng ý bằng giọng, đổi ý giữa chừng | Test xanh trên Windows; đo lại với Gemini thật |
 | M6 | Đo RAM/CPU, đóng gói, hướng dẫn | Đạt mục tiêu trong SPEC, có bản tải về |
 
-M1–M4 đã xong. Động cơ Live dời lại, lý do ở mục 2 của [SPEC](SPEC.md).
+M1–M6 đã xong, số đo ở mục 3 của [SPEC](SPEC.md). Động cơ Live dời lại, lý do ở mục 2 của [SPEC](SPEC.md).
 
 ## Quy trình
 
