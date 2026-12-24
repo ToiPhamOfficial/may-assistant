@@ -12,6 +12,10 @@ Trợ lý điều khiển máy tính Windows bằng lời nói hoặc chữ. B�
 - **Biết hỏi.** Gửi, xóa, mua, đăng đều hỏi trước. Nhấn Esc hai lần là dừng.
 - **Dạy được.** Hỏi "làm sao để..." thì Mây khoanh, vẽ mũi tên lên màn hình thay vì làm hộ.
 
+| Hỏi trước việc rủi ro | Dạy bằng hình vẽ trên màn hình |
+| --- | --- |
+| ![Mây hỏi trước khi làm](docs/anh/windows-hoi-truoc.jpg) | ![Mây khoanh và vẽ mũi tên](docs/anh/windows-day.jpg) |
+
 ![Bé Mây ở các trạng thái](docs/anh/may.png)
 
 ## Tự biên dịch
