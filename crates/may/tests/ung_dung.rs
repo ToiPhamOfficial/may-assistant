@@ -132,7 +132,14 @@ fn giao_viec_bang_phim_tat() {
             ]),
             // Việc thứ hai: gửi thư, phải hỏi trước.
             2 => calls(&[("press_keys", json!({"keys": "ctrl+a", "risky": true}))]),
-            _ => calls(&[("done", json!({"message": "Mình chưa làm gì cả nhé.", "unfinished": ""}))]),
+            3 => calls(&[("done", json!({"message": "Mình chưa làm gì cả nhé.", "unfinished": ""}))]),
+            // Việc thứ ba: AI nghĩ rất lâu, người dùng đổi ý trước khi nó trả lời.
+            4 => {
+                let mut late = calls(&[("type_text", json!({"text": "VIỆC CŨ"}))]);
+                late.1 = 4000;
+                late
+            }
+            _ => calls(&[("done", json!({"message": "Mình chuyển sang việc mới rồi.", "unfinished": ""}))]),
         }
     });
     let d = desk();
@@ -181,13 +188,66 @@ fn giao_viec_bang_phim_tat() {
     nap(600);
     picture(&d, "tu-choi");
 
+    // Đang làm mà nhấn phím gọi thì bỏ việc cũ, nhận việc mới ngay.
+    ask(&d, "viết thơ thật dài");
+    keys(&d, "enter");
+    wait("AI nhận việc thứ ba", || (s.seen.lock().unwrap().len() > before + 1).then_some(()));
+    nap(300);
+    ask(&d, "thôi, việc khác");
+    keys(&d, "enter");
+    let log = may.1.join("May").join("nhat-ky.txt");
+    wait("Mây chuyển sang việc mới", || {
+        std::fs::read_to_string(&log).is_ok_and(|l| l.contains("chuyển sang việc mới")).then_some(())
+    });
+    nap(4500);
+    let l = std::fs::read_to_string(&log).unwrap();
+    assert!(l.contains("người dùng bấm dừng") && !l.contains("VIỆC CŨ"), "việc cũ phải dừng hẳn:\n{l}");
+
+    close_notepad(&d);
+}
+
+fn close_notepad(d: &WinDesk) {
     d.perform(&Op::Window { op: may_core::action::WindowOp::Close, title: "notepad".into() }).unwrap();
     nap(700);
     if wins::find("notepad").is_some() {
-        keys(&d, "tab");
-        keys(&d, "enter");
+        keys(d, "tab");
+        keys(d, "enter");
     }
     nap(500);
+}
+
+/// "mở notepad" làm ngay trên máy, không tốn lượt AI. Hỏi cách làm thì Mây vẽ lên màn hình chứ không bấm hộ.
+#[test]
+fn lenh_nhanh_va_che_do_day() {
+    let s = serve(|path, _| {
+        if path.contains("models?") {
+            return Canned(200, 0, "{}".into());
+        }
+        calls(&[
+            ("show", json!({"x": 98, "y": 188, "mark": "circle", "text": "Bấm File"})),
+            ("show", json!({"x": 500, "y": 560, "mark": "arrow", "text": "Chữ của bạn nằm ở đây"})),
+            ("done", json!({"message": "Bạn bấm File rồi chọn Save nhé.", "unfinished": ""})),
+        ])
+    });
+    let asked = |s: &may_test::Server| s.seen.lock().unwrap().iter().filter(|r| r.0.contains("Content")).count();
+    let d = desk();
+    let _may = launch("day", &s.url, false);
+    nap(1500);
+    ask(&d, "mở notepad");
+    let t = Instant::now();
+    keys(&d, "enter");
+    wait("lệnh nhanh: Notepad mở", || wins::find("notepad"));
+    println!("tính từ lúc nhấn Enter: {} ms", t.elapsed().as_millis());
+    nap(1200);
+    assert_eq!(asked(&s), 0, "lệnh đơn giản không được tốn lượt AI");
+
+    ask(&d, "dạy mình lưu tệp này");
+    keys(&d, "enter");
+    wait("AI trả lời", || (asked(&s) > 0).then_some(()));
+    nap(1500);
+    picture(&d, "day");
+    assert!(wins::find("save as").is_none(), "đang dạy thì không được bấm hộ");
+    close_notepad(&d);
 }
 
 #[test]

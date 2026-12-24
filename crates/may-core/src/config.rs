@@ -23,14 +23,6 @@ impl Pace {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Motor {
-    #[default]
-    Fast,
-    Live,
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -39,7 +31,6 @@ pub struct Config {
     pub hotkey: String,
     pub ask: AskLevel,
     pub pace: Pace,
-    pub motor: Motor,
     /// Mây trả lời thành tiếng.
     pub speak: bool,
     pub voice: String,
@@ -63,7 +54,6 @@ impl Default for Config {
             hotkey: "ctrl+shift+space".into(),
             ask: AskLevel::default(),
             pace: Pace::default(),
-            motor: Motor::default(),
             speak: true,
             voice: "Leda".into(),
             listen_on_open: true,

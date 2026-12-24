@@ -38,6 +38,8 @@ impl Desktop for Fake {
             },
             window: self.window.lock().unwrap().clone(),
             process: "x.exe".into(),
+            controls: self.element.lock().unwrap().iter().cloned().collect(),
+            scroll: None,
         })
     }
     fn thumb(&self) -> Result<Thumb, String> {

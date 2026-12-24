@@ -7,7 +7,7 @@ use may_core::geom::{Rect, Thumb};
 use may_core::policy::Element;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::SystemInformation::{GetLocalTime, GetTickCount64};
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
@@ -46,21 +46,40 @@ impl WinDesk {
     }
 }
 
-fn fg() -> HWND {
-    unsafe { GetForegroundWindow() }
+/// Chờ danh sách nút tối đa chừng này rồi thôi, để không làm chậm Mây.
+const OUTLINE: Duration = Duration::from_millis(280);
+
+/// Cửa sổ người dùng đang làm việc. Nếu là cửa sổ của chính Mây thì lấy cái ngay bên dưới.
+fn under() -> HWND {
+    let w = unsafe { GetForegroundWindow() };
+    if !w.is_invalid() && !wins::mine(w) { w } else { wins::list().first().copied().unwrap_or_default() }
 }
 
 impl Desktop for WinDesk {
     fn shot(&self) -> Result<Shot, String> {
-        let (f, area) = self.screen.shot()?;
+        let w = under();
+        let begin = Instant::now();
+        // Hỏi danh sách nút song song với lúc chụp và nén ảnh.
+        let outline = (!w.is_invalid()).then(|| self.uia.outline(w));
+        let (f, area) = self.screen.shot(w)?;
         *self.area.lock().unwrap() = area;
         let (window, process) = self.foreground();
-        Ok(Shot { jpeg: f.jpeg, area, thumb: f.thumb, window, process })
+        let left = OUTLINE.saturating_sub(begin.elapsed()).max(Duration::from_millis(1));
+        let o = outline.and_then(|o| o.get(left)).unwrap_or_default();
+        may_core::log::write(|| {
+            format!(
+                "chụp {window:?}: {} ms, {} nút, cuộn {:?}",
+                begin.elapsed().as_millis(),
+                o.controls.len(),
+                o.scroll
+            )
+        });
+        Ok(Shot { jpeg: f.jpeg, area, thumb: f.thumb, window, process, controls: o.controls, scroll: o.scroll })
     }
     fn thumb(&self) -> Result<Thumb, String> {
         let mut a = *self.area.lock().unwrap();
         if a.w == 0 {
-            a = screen::monitor_rects(screen::active_monitor()).0;
+            a = screen::monitor_rects(screen::monitor_of(under())).0;
         }
         self.screen.thumb(a)
     }
@@ -74,7 +93,7 @@ impl Desktop for WinDesk {
         self.uia.focused()
     }
     fn foreground(&self) -> (String, String) {
-        let w = fg();
+        let w = under();
         if w.is_invalid() { Default::default() } else { (wins::title(w), wins::process(w)) }
     }
     fn perform(&self, op: &Op) -> Result<(), String> {

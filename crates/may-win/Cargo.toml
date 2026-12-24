@@ -45,3 +45,7 @@ features = [
     "Media_SpeechSynthesis",
     "Storage_Streams",
 ]
+
+[target.'cfg(windows)'.dev-dependencies]
+base64 = "0.22"
+serde_json = "1"

@@ -3,6 +3,7 @@
 pub mod action;
 pub mod cancel;
 pub mod config;
+pub mod consent;
 pub mod engine;
 pub mod frame;
 pub mod gemini;

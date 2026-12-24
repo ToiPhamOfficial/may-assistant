@@ -5,7 +5,7 @@ use may_core::geom::{Rect, Thumb};
 use std::sync::Mutex;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::*;
-use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow};
+use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 pub fn rect(r: RECT) -> Rect {
     Rect { x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top }
@@ -65,21 +65,16 @@ impl Drop for Dib {
 #[derive(Default)]
 pub struct Screen(Mutex<Option<Dib>>);
 
-/// Màn hình đang chứa cửa sổ người dùng làm việc. Không có thì lấy màn hình có con trỏ.
-pub fn active_monitor() -> HMONITOR {
+/// Màn hình đang chứa một cửa sổ. Không có cửa sổ nào thì lấy màn hình có con trỏ.
+pub fn monitor_of(w: HWND) -> HMONITOR {
     unsafe {
-        let w = GetForegroundWindow();
-        if !w.is_invalid() && w != desktop_window() {
+        if !w.is_invalid() {
             return MonitorFromWindow(w, MONITOR_DEFAULTTOPRIMARY);
         }
         let mut p = POINT::default();
         let _ = GetCursorPos(&mut p);
         MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY)
     }
-}
-
-fn desktop_window() -> HWND {
-    unsafe { windows::Win32::UI::WindowsAndMessaging::GetDesktopWindow() }
 }
 
 /// Toàn bộ vùng màn hình và vùng làm việc (trừ thanh tác vụ).
@@ -107,8 +102,8 @@ impl Screen {
         f(d.pixels()).ok_or_else(|| "không nén được ảnh màn hình".to_string())
     }
 
-    pub fn shot(&self) -> Result<(frame::Frame, Rect), String> {
-        let (area, _) = monitor_rects(active_monitor());
+    pub fn shot(&self, w: HWND) -> Result<(frame::Frame, Rect), String> {
+        let (area, _) = monitor_rects(monitor_of(w));
         self.grab(area, |px| frame::encode(px, area.w as u32, area.h as u32)).map(|f| (f, area))
     }
 

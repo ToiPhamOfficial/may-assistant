@@ -28,7 +28,6 @@ pub enum Id {
     Hotkey,
     Pace(u8),
     Ask(u8),
-    Motor(u8),
     Speak,
     Voice(u8),
     VoiceTest,

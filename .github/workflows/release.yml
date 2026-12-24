@@ -1,0 +1,46 @@
+name: Phát hành
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    name: Đóng gói May.exe
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+      - name: Biên dịch bản phát hành
+        run: cargo build --release -p may
+      - name: Thử bản phát hành trên máy này
+        run: cargo test --release -p may -- --nocapture --test-threads=1
+      - name: Đóng gói
+        shell: bash
+        run: |
+          mkdir goi
+          cp target/release/May.exe goi/
+          cp docs/HUONG-DAN.md goi/
+          cp crates/may-ui/assets/OFL.txt goi/GIAY-PHEP-PHONG-CHU.txt
+          cp LICENSE goi/GIAY-PHEP.txt
+          ls -l goi
+          if grep -qia 'vcruntime140' goi/May.exe; then
+            echo "May.exe còn đòi thư viện Visual C++, máy mới cài Windows sẽ không mở được"; exit 1
+          fi
+          cd goi && sha256sum May.exe | tee SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: May
+          path: goi
+      - name: Đưa lên trang phát hành
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" goi/May.exe goi/SHA256.txt --title "Mây $GITHUB_REF_NAME" --notes-file docs/PHAT-HANH.md

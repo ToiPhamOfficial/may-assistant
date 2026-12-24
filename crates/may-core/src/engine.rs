@@ -22,6 +22,10 @@ pub struct Shot {
     pub thumb: Thumb,
     pub window: String,
     pub process: String,
+    /// Các nút Windows đọc được trong cửa sổ đang dùng. Có thể trống nếu ứng dụng không hỗ trợ.
+    pub controls: Vec<Element>,
+    /// Trang đang cuộn tới đâu, theo phần trăm. Trống nghĩa là không cuộn được hoặc không biết.
+    pub scroll: Option<u8>,
 }
 
 /// Việc cụ thể giao cho hệ điều hành, tọa độ là pixel thật.
@@ -220,6 +224,7 @@ impl Engine {
         let begin = Instant::now();
         let mut shot = self.desk.shot().map_err(ApiError::Bad)?;
         let mut head = vec![inline("image/jpeg", &shot.jpeg)];
+        head.extend(controls_text(&shot).map(|t| json!({"text": t})));
         let mut say = format!("Now: {}. {}\n{}", self.desk.now(), scene_line(&shot), self.recall());
         match &input {
             Input::Text(t) => {
@@ -305,6 +310,7 @@ impl Engine {
             contents.push(json!({"role": "model", "parts": reply.parts}));
             let mut parts: Vec<Value> = results;
             parts.push(inline("image/jpeg", &shot.jpeg));
+            parts.extend(controls_text(&shot).map(|t| json!({"text": t})));
             let hint = if moved { "" } else { " The screen did NOT change after those actions." };
             parts.push(json!({"text": format!("New screenshot. {}{hint}", scene_line(&shot))}));
             contents.push(json!({"role": "user", "parts": parts}));
@@ -345,6 +351,59 @@ fn scene_line(s: &Shot) -> String {
     }
 }
 
+/// Danh sách nút kèm tọa độ và trạng thái thật, để AI khỏi đoán bằng mắt.
+pub fn controls_text(s: &Shot) -> Option<String> {
+    let mut t = String::new();
+    let (mut n, mut last) = (0, String::new());
+    for e in &s.controls {
+        let name = crate::action::shorten(e.name.trim(), 60);
+        let (x, y) = e.rect.center();
+        if name.is_empty() && e.role != Role::Edit || !s.area.contains(x, y) || n >= 90 {
+            continue;
+        }
+        let kind = match e.role {
+            Role::Button => "button",
+            Role::Link => "link",
+            Role::MenuItem => "menu",
+            Role::ListItem => "item",
+            Role::Toggle => "switch",
+            Role::Edit if e.password => "password field",
+            Role::Edit => "field",
+            Role::Other => continue,
+        };
+        let state = match e.on {
+            Some(true) => " ON",
+            Some(false) => " OFF",
+            None => "",
+        };
+        let nx = (x - s.area.x) as i64 * 1000 / s.area.w.max(1) as i64;
+        let ny = (y - s.area.y) as i64 * 1000 / s.area.h.max(1) as i64;
+        let grey = if e.disabled { " disabled" } else { "" };
+        let line = format!("{kind} {name:?}{state}{grey} @{nx},{ny}\n");
+        if line != last {
+            t += &line;
+            n += 1;
+            last = line;
+        }
+    }
+    let mut out = String::new();
+    if n > 0 {
+        out = format!(
+            "{CONTROLS} (from Windows; names, coordinates and ON/OFF states are exact, prefer them over your eyes):\n{t}"
+        );
+    }
+    match s.scroll {
+        Some(p) if p < 97 => {
+            out += &format!("{CONTROLS} scroll position {p}%: there is more content below, scroll to see it.")
+        }
+        Some(_) => out += &format!("{CONTROLS} scroll position 100%: this is the bottom."),
+        None => {}
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+const CONTROLS: &str = "Controls";
+
 /// Câu trả lời kiểu "không thấy, không có": model nhỏ hay kết luận vội khi chưa cuộn trang.
 fn gives_up(message: &str) -> bool {
     let m = crate::text::fold(message);
@@ -367,11 +426,14 @@ fn gives_up(message: &str) -> bool {
     .any(|k| m.contains(k))
 }
 
-/// Chỉ giữ ảnh mới nhất: ảnh cũ vừa tốn lượt vừa dễ làm AI nhầm tọa độ.
+/// Chỉ giữ ảnh và danh sách nút mới nhất: ảnh cũ vừa tốn lượt vừa dễ làm AI nhầm tọa độ.
 fn drop_old_images(contents: &mut [Value]) {
     for c in contents {
         if let Some(p) = c["parts"].as_array_mut() {
-            p.retain(|p| p["inlineData"]["mimeType"] != "image/jpeg");
+            p.retain(|p| {
+                p["inlineData"]["mimeType"] != "image/jpeg"
+                    && !p["text"].as_str().is_some_and(|t| t.starts_with(CONTROLS))
+            });
         }
     }
 }
@@ -438,7 +500,10 @@ impl Turn<'_> {
             Action::Done { .. } if self.unsure_switch => {
                 return Err("not done: check in the new screenshot that every switch you clicked now has the state the user wants, and fix it if not.".into());
             }
-            Action::Done { left, message } if *self.nudges < 2 && (!left.trim().is_empty() || gives_up(message)) => {
+            Action::Done { left, message }
+                if *self.nudges < 2
+                    && (!left.trim().is_empty() || gives_up(message) && self.shot.scroll.is_none_or(|p| p < 97)) =>
+            {
                 *self.nudges += 1;
                 let left = if left.trim().is_empty() { message } else { left };
                 return Err(format!(

@@ -14,6 +14,7 @@ jobs:
   linux:
     name: Lint và test lõi (Linux)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Không để lộ khóa API
@@ -30,9 +31,12 @@ jobs:
   windows:
     name: Build và test (Windows)
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace -- --nocapture --test-threads=1
+      - name: Kết nối tới Google bằng đúng cách May.exe dùng (khóa sai, không cần khóa thật)
+        run: cargo test -p may-core --test google -- --ignored --nocapture

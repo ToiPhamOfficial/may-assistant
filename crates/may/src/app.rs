@@ -17,7 +17,7 @@ use may_ui::field::{Field, Move};
 use may_ui::font::Fonts;
 use may_ui::marks::{self, Room};
 use may_ui::panel::{self, AskCard, Panel, Phase};
-use may_ui::prefs::{Ask, KEY_URL, KeyState, Prefs};
+use may_ui::prefs::{Ask, KEY_URL, KeyState, Prefs, pretty};
 use may_ui::theme::{DARK, LIGHT, Theme};
 use may_ui::widgets::Id;
 use may_win::audio::{Mic, VoiceCtl};
@@ -52,6 +52,7 @@ struct Job {
 
 struct Pending {
     answer: Sender<bool>,
+    text: String,
     since: Instant,
     grave: bool,
     armed: bool,
@@ -240,13 +241,18 @@ impl App {
         win::tray(self.main, self.icon, true, "Mây");
         let hwnd = self.main.0 as isize;
         *self.desk.through.lock().unwrap() = Some(Box::new(move |on| set_through(HWND(hwnd as *mut _), on)));
+        let mut taken = false;
         if !win::hotkey(self.main, HK_CALL, &self.cfg.hotkey) {
             log::write(|| format!("không đăng ký được phím {}", self.cfg.hotkey));
+            let k = pretty(&self.cfg.hotkey);
+            self.panel
+                .finish(&format!("Phím {k} đang bị ứng dụng khác giữ. Bạn chọn phím khác trong Cài đặt nhé."), false);
+            taken = true;
         }
         hands::warm(self.client.clone(), self.desk.clone(), true);
         if self.client.is_none() || !self.cfg.onboarded {
             self.open_prefs(true);
-        } else if !quiet {
+        } else if !quiet || taken {
             self.open_panel(false);
         }
     }
@@ -346,7 +352,12 @@ impl App {
             if let Some(v) = talking {
                 self.panel.level = v.level();
             }
-            self.ear.guard.store(talking.is_some(), Ordering::Relaxed);
+            let talking = talking.is_some();
+            if self.job.as_ref().is_some_and(|j| !j.early) {
+                // Đang làm thì bịt tai, trừ lúc chờ câu trả lời cho việc thường và Mây đã đọc xong câu hỏi.
+                let open = self.pending.as_ref().is_some_and(|p| !p.grave && p.armed) && !talking;
+                self.ear.deaf.store(!open, Ordering::Relaxed);
+            }
             self.look();
             let wait = self.panel.tick(dt);
             let hidden = self.covered || !self.cfg.show_bot;
@@ -478,6 +489,15 @@ impl App {
             self.covered = covered;
             self.dirty = true;
         }
+        if self.mic.as_ref().is_some_and(|m| !m.alive()) {
+            log::write(|| "micro bị ngắt".into());
+            // Tai nghe vừa rút thì Windows thường đã chuyển sang micro khác, thử mở lại một lần.
+            let again = self.panel.phase == Phase::Listening;
+            self.stop_listening();
+            if again {
+                self.listen();
+            }
+        }
         let quiet = self.panel.t - self.panel.last;
         if self.panel.phase == Phase::Listening && self.heard_at.elapsed() > Duration::from_secs(25) {
             self.stop_listening();
@@ -594,7 +614,12 @@ impl App {
     fn vad(&mut self, e: VadEvent) {
         self.heard_at = Instant::now();
         self.panel.touch();
-        if self.job.as_ref().is_some_and(|j| !j.early) {
+        if let Some(j) = self.job.as_ref().filter(|j| !j.early) {
+            if let (VadEvent::End(pcm), Some(p), Some(c)) = (e, &self.pending, &self.client)
+                && !pcm.is_empty()
+            {
+                hands::consent(c.clone(), j.id, p.text.clone(), pcm, j.cancel.clone(), self.post.clone());
+            }
             return;
         }
         match e {
@@ -606,6 +631,8 @@ impl App {
             }
             VadEvent::Pause(_) => {}
             VadEvent::Resume => self.cancel_job(),
+            // Ho, gõ bàn: chưa ai nói gì cả.
+            VadEvent::End(pcm) if pcm.is_empty() => self.early_used = 0,
             VadEvent::End(pcm) => {
                 self.early_used = 0;
                 if self.job.is_none() {
@@ -628,7 +655,8 @@ impl App {
         let job = Job {
             id: self.jobs,
             cancel: Cancel::default(),
-            gate: if early { Gate::default() } else { Gate::opened() },
+            // Mở ở `commit`, sau khi đã trả tiêu điểm cho ứng dụng của người dùng.
+            gate: Gate::default(),
             early,
         };
         *self.desk.stop.lock().unwrap() = job.cancel.clone();
@@ -720,8 +748,10 @@ impl App {
                 self.panel.ask = Some(AskCard { text: q.text.clone(), grave: q.grave });
                 self.panel.open.to = 1.0;
                 self.panel.touch();
-                self.pending = Some(Pending { answer, since: Instant::now(), grave: q.grave, armed: false });
-                self.speak(&q.text);
+                self.pending =
+                    Some(Pending { answer, text: q.text.clone(), since: Instant::now(), grave: q.grave, armed: false });
+                let how = if self.mic.is_some() && !q.grave { " Bạn trả lời giúp mình nhé." } else { "" };
+                self.speak(&format!("{}{how}", q.text));
             }
             Msg::Done(id, rep) if mine(id, self) => self.done(rep),
             // Việc đã bị hủy thì mọi tin của nó đều bỏ qua.
@@ -748,7 +778,14 @@ impl App {
             }
             Msg::Vad(e) if self.mic_want => self.vad(e),
             Msg::Vad(_) => {}
-            Msg::Voice(v) => self.voice = Some(v),
+            Msg::Voice(v) => {
+                *self.ear.voice.lock().unwrap() = Some(v.clone());
+                self.voice = Some(v);
+            }
+            Msg::Consent(id, Some(yes)) if mine(id, self) && self.pending.as_ref().is_some_and(|p| !p.grave) => {
+                self.answer(yes)
+            }
+            Msg::Consent(..) => {}
         }
     }
 
@@ -913,8 +950,9 @@ impl App {
         if self.client.is_none() {
             self.open_prefs(true);
         } else if self.job.as_ref().is_some_and(|j| !j.early) {
-            self.panel.open.to = 1.0;
-            self.dirty = true;
+            // Đổi ý giữa chừng: dừng việc cũ rồi nhận câu mới.
+            self.stop();
+            self.open_panel(self.cfg.listen_on_open);
         } else if self.panel.open.to == 1.0 && (self.focused || self.panel.phase == Phase::Listening) {
             self.hush();
             self.close_panel();
@@ -1303,7 +1341,7 @@ impl App {
                     let a = p.set_hotkey(&c);
                     self.prefs_ask(a);
                 } else {
-                    log::write(|| format!("phím {c} đã có ứng dụng khác dùng"));
+                    p.hotkey_note = format!("{} đã có ứng dụng khác dùng", pretty(&c));
                 }
             }
             return;

@@ -103,6 +103,11 @@ impl Mic {
         rx.recv_timeout(Duration::from_secs(4)).unwrap_or_else(|_| Err("Micro không phản hồi.".into()))?;
         Ok(Mic { stop, th: Some(th) })
     }
+
+    /// Micro còn chạy không. Rút dây hay tắt tai nghe là hỏng ngay.
+    pub fn alive(&self) -> bool {
+        self.th.as_ref().is_some_and(|t| !t.is_finished())
+    }
 }
 
 impl Drop for Mic {
@@ -148,6 +153,10 @@ impl VoiceCtl {
     }
     /// Độ to của đoạn đang phát, 0 đến 1, để bé Mây mấp máy môi.
     pub fn level(&self) -> f32 {
+        (self.rms() * 5.0).min(1.0)
+    }
+    /// Độ to thật của đoạn đang phát, 0 đến 1. Micro dùng số này để nhận ra tiếng vọng của Mây.
+    pub fn rms(&self) -> f32 {
         f32::from_bits(self.level.load(Ordering::Relaxed))
     }
 }
@@ -216,7 +225,7 @@ fn play(rate: u32, rx: Receiver<Vec<i16>>, ctl: &VoiceCtl) -> windows::core::Res
                     *p.add(i) = s;
                 }
                 out.ReleaseBuffer(n, 0)?;
-                ctl.level.store(((sum / n as f32).sqrt() * 5.0).min(1.0).to_bits(), Ordering::Relaxed);
+                ctl.level.store((sum / n as f32).sqrt().to_bits(), Ordering::Relaxed);
             } else {
                 ctl.level.store(0, Ordering::Relaxed);
             }
