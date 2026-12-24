@@ -1,0 +1,115 @@
+//! Nối động cơ của Mây với Windows thật.
+
+use crate::{apps, input, screen, uia, wins};
+use may_core::cancel::Cancel;
+use may_core::engine::{Desktop, Op, Shot};
+use may_core::geom::{Rect, Thumb};
+use may_core::policy::Element;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+use windows::Win32::Foundation::HWND;
+use windows::Win32::System::SystemInformation::{GetLocalTime, GetTickCount64};
+use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
+/// Chạy một thao tác chuột với các cửa sổ của Mây tạm cho xuyên qua.
+pub type Through = Box<dyn Fn(bool) + Send + Sync>;
+
+#[derive(Default)]
+pub struct WinDesk {
+    pub screen: screen::Screen,
+    pub uia: uia::Uia,
+    pub apps: apps::Apps,
+    area: Mutex<Rect>,
+    /// Mốc `GetTickCount64` của lần cuối người dùng tự chạm chuột hay phím.
+    pub touched: AtomicU64,
+    pub through: Mutex<Option<Through>>,
+    pub stop: Mutex<Cancel>,
+}
+
+impl WinDesk {
+    pub fn touch(&self) {
+        self.touched.store(unsafe { GetTickCount64() }, Ordering::Relaxed);
+    }
+    fn pass(&self, on: bool) {
+        if let Some(f) = &*self.through.lock().unwrap() {
+            f(on);
+        }
+    }
+    fn mouse(&self, f: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+        self.pass(true);
+        let r = f();
+        // Chờ Windows giao xong cú bấm rồi mới nhận chuột trở lại.
+        std::thread::sleep(Duration::from_millis(25));
+        self.pass(false);
+        r
+    }
+}
+
+fn fg() -> HWND {
+    unsafe { GetForegroundWindow() }
+}
+
+impl Desktop for WinDesk {
+    fn shot(&self) -> Result<Shot, String> {
+        let (f, area) = self.screen.shot()?;
+        *self.area.lock().unwrap() = area;
+        let (window, process) = self.foreground();
+        Ok(Shot { jpeg: f.jpeg, area, thumb: f.thumb, window, process })
+    }
+    fn thumb(&self) -> Result<Thumb, String> {
+        let mut a = *self.area.lock().unwrap();
+        if a.w == 0 {
+            a = screen::monitor_rects(screen::active_monitor()).0;
+        }
+        self.screen.thumb(a)
+    }
+    fn element_at(&self, x: i32, y: i32) -> Option<Element> {
+        self.pass(true);
+        let e = self.uia.at(x, y);
+        self.pass(false);
+        e
+    }
+    fn focused(&self) -> Option<Element> {
+        self.uia.focused()
+    }
+    fn foreground(&self) -> (String, String) {
+        let w = fg();
+        if w.is_invalid() { Default::default() } else { (wins::title(w), wins::process(w)) }
+    }
+    fn perform(&self, op: &Op) -> Result<(), String> {
+        let stop = self.stop.lock().unwrap().clone();
+        match op {
+            Op::Click { x, y, button, count } => self.mouse(|| input::click(*x, *y, *button, *count)),
+            Op::Drag { from, to } => self.mouse(|| input::drag(*from, *to)),
+            Op::Scroll { x, y, dir, amount } => self.mouse(|| input::scroll(*x, *y, *dir, *amount)),
+            Op::Type { text, clear } => input::text(text, *clear, || stop.is()),
+            Op::Keys { combo, times } => input::keys(combo, *times),
+            Op::OpenApp(n) => self.apps.open(n),
+            Op::OpenUrl(u) => apps::launch(u),
+            Op::Window { op, title } => wins::act(*op, title),
+            Op::Volume(v) => crate::sys::set_volume(*v as f32 / 100.0),
+            Op::VolumeStep(d) => crate::sys::volume().and_then(|v| crate::sys::set_volume(v + *d as f32 / 100.0)),
+        }
+    }
+    fn installed(&self, name: &str) -> bool {
+        self.apps.find(name).is_some()
+    }
+    fn user_idle(&self) -> Duration {
+        let now = unsafe { GetTickCount64() };
+        Duration::from_millis(now.saturating_sub(self.touched.load(Ordering::Relaxed)))
+    }
+    fn now(&self) -> String {
+        let t = unsafe { GetLocalTime() };
+        const D: [&str; 7] = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"];
+        format!(
+            "{:02}:{:02} {}, {:02}/{:02}/{}",
+            t.wHour,
+            t.wMinute,
+            D[t.wDayOfWeek as usize % 7],
+            t.wDay,
+            t.wMonth,
+            t.wYear
+        )
+    }
+}
