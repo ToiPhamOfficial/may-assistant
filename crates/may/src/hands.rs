@@ -24,6 +24,8 @@ pub enum Msg {
     Mic(Result<Mic, String>),
     Vad(VadEvent),
     Voice(Arc<VoiceCtl>),
+    /// Câu trả lời bằng giọng cho câu hỏi của việc số này.
+    Consent(u32, Option<bool>),
 }
 
 /// Gửi tin về luồng giao diện và đánh thức nó dậy.
@@ -74,6 +76,10 @@ pub fn start(eng: Engine, id: u32, input: Input, cancel: Cancel, gate: Gate, pos
             Input::Text(t) => intent::parse(t).filter(|l| *l != Local::Stop),
             _ => None,
         };
+        // Phải đợi giao diện trả tiêu điểm cho ứng dụng của người dùng rồi mới được động tay.
+        if local.is_some() && !gate.wait(&cancel) {
+            return;
+        }
         let rep = local.and_then(|l| eng.run_local(&l)).unwrap_or_else(|| eng.run(input, &cancel, &gate));
         may_core::log::write(|| format!("việc {id}: {rep:?}"));
         post.send(Msg::Done(id, rep));
@@ -167,5 +173,12 @@ pub fn say(
             post.send(Msg::Voice(v.ctl.clone()));
             let _ = v.tx.send(pcm);
         }
+    });
+}
+
+pub fn consent(client: Arc<Client>, id: u32, question: String, pcm: Vec<i16>, cancel: Cancel, post: Post) {
+    thread("dong-y", move || {
+        let r = may_core::consent::consent(&client, &question, &pcm, &cancel);
+        post.send(Msg::Consent(id, r.ok().flatten()));
     });
 }

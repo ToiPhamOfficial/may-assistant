@@ -102,7 +102,14 @@ impl Desktop for X {
     fn shot(&self) -> R<Shot> {
         let f = frame::encode(&self.grab()?, self.w as u32, self.h as u32).ok_or("nén ảnh lỗi")?;
         let (window, process) = self.foreground();
-        Ok(Shot { jpeg: f.jpeg, thumb: f.thumb, area: Rect::new(0, 0, self.w as i32, self.h as i32), window, process })
+        Ok(Shot {
+            jpeg: f.jpeg,
+            thumb: f.thumb,
+            area: Rect::new(0, 0, self.w as i32, self.h as i32),
+            window,
+            process,
+            ..Default::default()
+        })
     }
     fn thumb(&self) -> R<Thumb> {
         frame::thumb(&self.grab()?, self.w as u32, self.h as u32).ok_or("ảnh lỗi".into())

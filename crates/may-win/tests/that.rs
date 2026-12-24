@@ -2,11 +2,11 @@
 #![cfg(windows)]
 
 use may_core::action::{Button, WindowOp};
-use may_core::engine::{Desktop, Op};
+use may_core::engine::{Desktop, Op, controls_text};
 use may_core::keys::Combo;
 use may_core::policy::Role;
 use may_win::desk::WinDesk;
-use may_win::{screen, sys, uia, wins};
+use may_win::{apps, screen, sys, uia, wins};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HWND;
 
@@ -107,4 +107,57 @@ fn dieu_khien_that() {
         keys(&d, "tab");
         keys(&d, "enter");
     }
+}
+
+/// Ghi lại ảnh và danh sách nút của vài ứng dụng thật, để đo AI nhắm trúng tới đâu ở ngoài CI.
+#[test]
+fn danh_sach_nut() {
+    use base64::Engine;
+    unsafe {
+        use windows::Win32::UI::HiDpi::*;
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
+    let page = std::env::temp_dir().join("quan-com.html");
+    std::fs::write(&page, include_str!("quan-com.html")).unwrap();
+    let d = WinDesk::default();
+    d.uia.warm();
+    let mut found = 0;
+    for (name, target, window) in [
+        ("cai-dat-mau", "ms-settings:colors", "settings"),
+        ("rieng-tu", "ms-settings:privacy-webcam", "settings"),
+        ("thu-muc", "C:\\Windows", "windows"),
+        ("trang-web", page.to_str().unwrap(), "quan com"),
+    ] {
+        if let Err(e) = apps::launch(target) {
+            println!("{name}: {e}");
+            continue;
+        }
+        let t = Instant::now();
+        let mut w = None;
+        while w.is_none() && t.elapsed() < Duration::from_secs(12) {
+            std::thread::sleep(Duration::from_millis(100));
+            w = wins::find(window);
+        }
+        let Some(w) = w else {
+            println!(
+                "{name}: không mở được, các cửa sổ: {:?}",
+                wins::list().iter().map(|w| wins::title(*w)).collect::<Vec<_>>()
+            );
+            continue;
+        };
+        wins::focus(w);
+        std::thread::sleep(Duration::from_millis(2500));
+        for _ in 0..3 {
+            let t = Instant::now();
+            let o = d.uia.outline(w).get(Duration::from_secs(5)).unwrap_or_default();
+            println!("{name}: {} nút, cuộn {:?}, {} ms", o.controls.len(), o.scroll, t.elapsed().as_millis());
+        }
+        let s = d.shot().unwrap();
+        found += s.controls.len();
+        println!("ANH {name} {}", base64::engine::general_purpose::STANDARD.encode(&s.jpeg));
+        println!("NUT {name} {}", serde_json::to_string(&controls_text(&s).unwrap_or_default()).unwrap());
+        d.perform(&Op::Window { op: WindowOp::Close, title: window.into() }).unwrap();
+        std::thread::sleep(Duration::from_millis(700));
+    }
+    assert!(found > 20, "phải đọc được nút của ứng dụng thật");
 }

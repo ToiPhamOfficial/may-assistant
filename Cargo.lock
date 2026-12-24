@@ -368,7 +368,9 @@ dependencies = [
 name = "may-win"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "may-core",
+ "serde_json",
  "windows",
 ]
 

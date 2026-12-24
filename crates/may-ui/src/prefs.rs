@@ -51,6 +51,8 @@ pub struct Prefs {
     pub key_state: KeyState,
     /// Đang chờ người dùng nhấn tổ hợp phím mới.
     pub capturing: bool,
+    /// Lời nhắc cạnh nút chọn phím, ví dụ phím đã bị ứng dụng khác giữ.
+    pub hotkey_note: String,
     pub hover: Option<Id>,
     pub focus: Option<Id>,
     pub hits: Hits,
@@ -68,6 +70,7 @@ impl Prefs {
             cfg,
             show_key: false,
             capturing: false,
+            hotkey_note: String::new(),
             hover: None,
             focus: None,
             hits: Hits::default(),
@@ -155,6 +158,7 @@ impl Prefs {
 
     pub fn set_hotkey(&mut self, combo: &str) -> Ask {
         self.capturing = false;
+        self.hotkey_note.clear();
         self.cfg.hotkey = combo.to_string();
         Ask::Changed
     }
@@ -362,6 +366,21 @@ impl Prefs {
         let s = if self.capturing { "Nhấn tổ hợp phím mới…".into() } else { pretty(&self.cfg.hotkey) };
         let kw = p.button_w(&s);
         p.button(Id::Hotkey, &s, r(cx, y, kw, 36.0), self.capturing);
+        if !self.hotkey_note.is_empty() {
+            let l = p.c.wrap(&self.hotkey_note, 12.5, Weight::Regular, cw - kw - 14.0, 2);
+            for (i, l) in l.iter().enumerate() {
+                p.c.text(
+                    l,
+                    cx + kw + 14.0,
+                    y + 1.0 + i as f32 * 17.0,
+                    12.5,
+                    Weight::Regular,
+                    th.danger,
+                    Align::Left,
+                    None,
+                );
+            }
+        }
         y += 48.0;
 
         p.label("Hỏi trước khi", x, y + 8.0, 14.5, true, false);

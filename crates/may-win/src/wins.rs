@@ -37,7 +37,8 @@ pub fn process(w: HWND) -> String {
     }
 }
 
-fn mine(w: HWND) -> bool {
+/// Cửa sổ thuộc về chính Mây.
+pub fn mine(w: HWND) -> bool {
     let mut pid = 0;
     unsafe {
         GetWindowThreadProcessId(w, Some(&mut pid));
