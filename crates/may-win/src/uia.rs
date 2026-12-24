@@ -1,5 +1,6 @@
 //! Hỏi Windows xem dưới một điểm có gì: tên nút, loại, trạng thái công tắc, ô mật khẩu.
 
+use may_core::geom::Rect;
 use may_core::policy::{Element, Role};
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -130,6 +131,7 @@ fn outline(c: &Ctx, w: HWND) -> windows::core::Result<Outline> {
         let all = root.FindAllBuildCache(TreeScope_Subtree, &cond, &c.cache)?;
         let mut out = Outline::default();
         let mut biggest = 0i64;
+        let mut bar = Rect::default();
         for i in 0..all.Length()?.min(1500) {
             let el = all.GetElement(i)?;
             let Some(e) = read(&el) else { continue };
@@ -146,7 +148,15 @@ fn outline(c: &Ctx, w: HWND) -> windows::core::Result<Outline> {
                     out.scroll = Some(v.clamp(0.0, 100.0) as u8);
                 }
             }
-            if e.role != Role::Other && (!e.name.is_empty() || e.role == Role::Edit) && out.controls.len() < 150 {
+            // Nút lên, xuống của thanh cuộn: đã có lệnh cuộn, kể ra chỉ thêm rối.
+            if el.CachedControlType()? == UIA_ScrollBarControlTypeId {
+                bar = e.rect;
+            }
+            let (x, y) = e.rect.center();
+            if e.role == Role::Button && bar.contains(x, y) {
+                continue;
+            }
+            if e.role != Role::Other && (!e.name.is_empty() || e.role == Role::Edit) && out.controls.len() < 400 {
                 out.controls.push(e);
             }
         }

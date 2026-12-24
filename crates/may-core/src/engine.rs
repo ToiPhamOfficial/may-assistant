@@ -31,15 +31,38 @@ pub struct Shot {
 /// Việc cụ thể giao cho hệ điều hành, tọa độ là pixel thật.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Op {
-    Click { x: i32, y: i32, button: Button, count: u8 },
-    Type { text: String, clear: bool },
-    Keys { combo: Combo, times: u8 },
-    Scroll { x: i32, y: i32, dir: Dir, amount: u8 },
-    Drag { from: (i32, i32), to: (i32, i32) },
+    Click {
+        x: i32,
+        y: i32,
+        button: Button,
+        count: u8,
+    },
+    Type {
+        text: String,
+        clear: bool,
+    },
+    Keys {
+        combo: Combo,
+        times: u8,
+    },
+    Scroll {
+        x: i32,
+        y: i32,
+        dir: Dir,
+        amount: u8,
+    },
+    Drag {
+        from: (i32, i32),
+        to: (i32, i32),
+    },
     OpenApp(String),
     OpenUrl(String),
-    Window { op: WindowOp, title: String },
+    Window {
+        op: WindowOp,
+        title: String,
+    },
     Volume(u8),
+    /// Tăng hoặc giảm chừng này phần trăm.
     VolumeStep(i8),
 }
 
@@ -261,6 +284,7 @@ impl Engine {
                 failed: false,
                 unsure_switch: false,
                 opened: false,
+                wipe: false,
                 before: None,
                 doubted: &mut doubted,
                 nudges: &mut nudges,
@@ -281,7 +305,10 @@ impl Engine {
                 }
                 turn.done.is_none() && !cancel.is()
             })?;
-            let Turn { results, done, opened, .. } = turn;
+            let Turn { results, done, opened, wipe, .. } = turn;
+            if wipe && done.is_none() {
+                self.ui.emit(UiEvent::ClearMarks);
+            }
             if cancel.is() || !gate.wait(cancel) {
                 return Err(ApiError::Cancelled);
             }
@@ -355,10 +382,17 @@ fn scene_line(s: &Shot) -> String {
 pub fn controls_text(s: &Shot) -> Option<String> {
     let mut t = String::new();
     let (mut n, mut last) = (0, String::new());
+    // Bảng nhiều cột (File Explorer) có hàng trăm ô "Name", "Size" giống hệt nhau ở từng dòng, chỉ cần dòng đầu.
+    let (mut row, mut cells) = (Rect::default(), std::collections::HashSet::new());
     for e in &s.controls {
         let name = crate::action::shorten(e.name.trim(), 60);
         let (x, y) = e.rect.center();
         if name.is_empty() && e.role != Role::Edit || !s.area.contains(x, y) || n >= 90 {
+            continue;
+        }
+        if e.role == Role::ListItem {
+            row = e.rect;
+        } else if e.role == Role::Edit && row.contains(x, y) && !cells.insert(e.name.as_str()) {
             continue;
         }
         let kind = match e.role {
@@ -453,6 +487,8 @@ struct Turn<'a> {
     /// Vừa gạt công tắc mà Windows không cho biết trạng thái: phải nhìn lại mới được báo xong.
     unsure_switch: bool,
     opened: bool,
+    /// AI bảo xóa hình vẽ. Đợi xem nó vẽ tiếp hay đã xong, xong rồi thì để hình lại cho người dùng nhìn.
+    wipe: bool,
     /// Màn hình ngay trước lần bấm hoặc gõ gần nhất.
     before: Option<Thumb>,
     doubted: &'a mut bool,
@@ -515,7 +551,7 @@ impl Turn<'_> {
                 return Ok("ok".into());
             }
             Action::ClearMarks => {
-                eng.ui.emit(UiEvent::ClearMarks);
+                self.wipe = true;
                 return Ok("ok".into());
             }
             Action::Wait(ms) => {
@@ -523,6 +559,9 @@ impl Turn<'_> {
                 return Ok("ok".into());
             }
             Action::Show { at, mark, text } => {
+                if std::mem::take(&mut self.wipe) {
+                    eng.ui.emit(UiEvent::ClearMarks);
+                }
                 let p = self.shot.area.denorm(at.x, at.y);
                 eng.ui.emit(UiEvent::Mark { mark: *mark, at: p, text: text.clone() });
                 self.rep.first_action.get_or_insert(self.begin.elapsed());

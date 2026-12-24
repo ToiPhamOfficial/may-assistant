@@ -47,7 +47,7 @@ impl WinDesk {
 }
 
 /// Chờ danh sách nút tối đa chừng này rồi thôi, để không làm chậm Mây.
-const OUTLINE: Duration = Duration::from_millis(280);
+const OUTLINE: Duration = Duration::from_millis(350);
 
 /// Cửa sổ người dùng đang làm việc. Nếu là cửa sổ của chính Mây thì lấy cái ngay bên dưới.
 fn under() -> HWND {

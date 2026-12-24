@@ -377,3 +377,37 @@ fn may_chu_qua_tai_thi_tu_thu_lai() {
     assert_eq!(rep.message, ApiError::Busy.to_string());
     assert!(s.seen.lock().unwrap().len() <= 7);
 }
+
+#[test]
+fn day_xong_thi_de_hinh_ve_lai() {
+    // AI hay tự xóa hình ngay trước khi nói xong, người dùng chưa kịp nhìn.
+    let s = serve(|_, i| match i {
+        0 => calls(&[("show", json!({"x": 100, "y": 100, "mark": "circle", "text": "Bấm đây"}))]),
+        _ => calls(&[("clear_marks", json!({})), ("done", json!({"message": "Bạn bấm chỗ đó nhé."}))]),
+    });
+    let r = rig(&s, false);
+    assert!(r.text("dạy mình").ok);
+    let seen = r.ui.events.lock().unwrap();
+    assert!(seen.iter().any(|e| matches!(e, UiEvent::Mark { .. })));
+    assert!(!seen.contains(&UiEvent::ClearMarks), "{seen:?}");
+}
+
+#[test]
+fn danh_sach_nut_bot_o_lap_lai() {
+    let e = |name: &str, role, y, w| Element {
+        name: name.into(),
+        role,
+        rect: Rect::new(0, y, w, 20),
+        ..Default::default()
+    };
+    let mut controls = vec![e("Ô tìm", Role::Edit, 0, 90)];
+    for i in 1..40 {
+        controls.push(e(&format!("tệp {i}"), Role::ListItem, i * 20, 900));
+        controls.push(e("Name", Role::Edit, i * 20, 300));
+        controls.push(e("Size", Role::Edit, i * 20, 90));
+    }
+    controls.push(e("New", Role::Button, 900, 50));
+    let t = controls_text(&Shot { area: Rect::new(0, 0, 1000, 1000), controls, ..Default::default() }).unwrap();
+    assert_eq!((t.matches("\"Name\"").count(), t.matches("\"Size\"").count()), (1, 1), "{t}");
+    assert!(t.contains("tệp 39") && t.contains("button \"New\"") && t.contains("Ô tìm"), "{t}");
+}
