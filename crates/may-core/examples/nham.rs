@@ -2,6 +2,7 @@
 //! `GEMINI_API_KEY=... cargo run -p may-core --example nham -- <thư mục> <tệp câu hỏi>`
 //! Mỗi dòng câu hỏi: `ảnh | yêu cầu | tên nút phải bấm`, hoặc `ảnh | yêu cầu | =không bấm`.
 
+use may_core::action::WindowOp;
 use may_core::cancel::{Cancel, Gate};
 use may_core::config::Pace;
 use may_core::engine::*;
@@ -24,8 +25,9 @@ impl Desktop for Still {
     fn thumb(&self) -> Result<Thumb, String> {
         Ok(self.shot.thumb.clone())
     }
-    fn element_at(&self, _: i32, _: i32) -> Option<Element> {
-        None
+    /// Giống Windows thật: hỏi được cái gì nằm dưới con trỏ, nếu lượt này có danh sách nút.
+    fn element_at(&self, x: i32, y: i32) -> Option<Element> {
+        self.shot.controls.iter().find(|e| near(e, x, y)).cloned()
     }
     fn focused(&self) -> Option<Element> {
         None
@@ -48,6 +50,12 @@ impl Desktop for Still {
     fn now(&self) -> String {
         "8 giờ sáng thứ Sáu".into()
     }
+}
+
+/// Danh sách chỉ có tâm nút nên phải ước lượng: mục trong danh sách thì rộng, nút và công tắc thì hẹp.
+fn near(e: &Element, x: i32, y: i32) -> bool {
+    let c = e.rect.center();
+    (x - c.0).abs() <= if e.role == Role::ListItem { 120 } else { 30 } && (y - c.1).abs() <= 14
 }
 
 struct Silent;
@@ -89,6 +97,7 @@ fn read(text: &str, area: Rect) -> Vec<Element> {
             } else {
                 None
             },
+            disabled: tail.contains("disabled"),
         });
     }
     v
@@ -99,6 +108,7 @@ fn main() {
     let key = std::env::var("GEMINI_API_KEY").expect("cần GEMINI_API_KEY");
     let client = Arc::new(Client::new(&key, None, std::env::var_os("MAY_KEY_IN_QUERY").is_some()));
     let area = Rect::new(0, 0, 1024, 768);
+    let mut turn = 0;
     let mut score = [(0, 0, vec![]), (0, 0, vec![])];
     for l in std::fs::read_to_string(&a[2]).unwrap().lines().filter(|l| l.contains('|')) {
         let p: Vec<&str> = l.split('|').map(str::trim).collect();
@@ -108,7 +118,10 @@ fn main() {
         let all = read(&text, area);
         let want = all.iter().find(|e| e.name == p[2]);
         assert!(want.is_some() || p[2].starts_with('='), "không có nút {:?} trong {}", p[2], p[0]);
-        for (i, name) in ["chỉ ảnh  ", "kèm nút  "].iter().enumerate() {
+        // Đảo thứ tự từng câu để bên chạy trước không bị thiệt về thời gian.
+        turn += 1;
+        for i in [turn % 2, 1 - turn % 2] {
+            let name = ["chỉ ảnh  ", "kèm nút  "][i];
             let stop = Cancel::default();
             let shot = Shot {
                 jpeg: jpeg.clone(),
@@ -141,7 +154,10 @@ fn main() {
                 (Some(Op::Click { x, y, .. }), Some(w)) => {
                     let c = w.rect.center();
                     let (dx, dy) = ((x - c.0).abs(), (y - c.1).abs());
-                    (dx <= 30 && dy <= 14, format!("lệch {dx},{dy} px"))
+                    (near(w, *x, *y), format!("lệch {dx},{dy} px"))
+                }
+                (Some(Op::Window { op: WindowOp::Maximize, .. }), Some(w)) if w.name.starts_with("Maximize") => {
+                    (true, "phóng to bằng lệnh".into())
                 }
                 (None, None) => (true, "không bấm".into()),
                 (o, _) => (false, format!("{o:?}")),

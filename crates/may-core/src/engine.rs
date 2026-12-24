@@ -378,7 +378,8 @@ pub fn controls_text(s: &Shot) -> Option<String> {
         };
         let nx = (x - s.area.x) as i64 * 1000 / s.area.w.max(1) as i64;
         let ny = (y - s.area.y) as i64 * 1000 / s.area.h.max(1) as i64;
-        let line = format!("{kind} {name:?}{state} @{nx},{ny}\n");
+        let grey = if e.disabled { " disabled" } else { "" };
+        let line = format!("{kind} {name:?}{state}{grey} @{nx},{ny}\n");
         if line != last {
             t += &line;
             n += 1;

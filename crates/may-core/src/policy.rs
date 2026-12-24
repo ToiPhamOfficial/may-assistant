@@ -14,6 +14,8 @@ pub struct Element {
     pub password: bool,
     /// Trạng thái thật của công tắc hoặc ô chọn, nếu là loại đó.
     pub on: Option<bool>,
+    /// Nút đang mờ, bấm vào không có tác dụng.
+    pub disabled: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

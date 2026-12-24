@@ -175,6 +175,7 @@ fn cache(ui: &IUIAutomation) -> windows::core::Result<IUIAutomationCacheRequest>
             UIA_ControlTypePropertyId,
             UIA_BoundingRectanglePropertyId,
             UIA_IsPasswordPropertyId,
+            UIA_IsEnabledPropertyId,
             UIA_ToggleToggleStatePropertyId,
             UIA_IsTogglePatternAvailablePropertyId,
             UIA_ScrollVerticallyScrollablePropertyId,
@@ -217,6 +218,7 @@ fn read(e: &IUIAutomationElement) -> Option<Element> {
             rect: e.CachedBoundingRectangle().map(crate::screen::rect).unwrap_or_default(),
             password: e.CachedIsPassword().is_ok_and(|b| b.as_bool()),
             on,
+            disabled: e.CachedIsEnabled().is_ok_and(|b| !b.as_bool()),
         })
     }
 }

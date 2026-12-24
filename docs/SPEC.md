@@ -40,9 +40,12 @@ nên không thử được với AI thật. Thà chưa có còn hơn đưa ra m�
 | Giọng tiếng Việt + ảnh → lệnh bấm | `gemini-3.5-flash-lite` | 0,85–0,88 s lúc bình thường, có lần 3,6–3,9 s |
 | Giọng tiếng Việt + ảnh → lệnh bấm | `gemini-3.1-flash-lite` | 0,80–0,90 s, hay bỏ sót bước hơn |
 | Bấm đúng nút trên màn hình giả lập 1920×1080 | `gemini-3.5-flash-lite` | 11/12 nút, tâm lệch vài pixel |
+| 10 yêu cầu trên ảnh Cài đặt Windows thật, chỉ gửi ảnh | `gemini-3.5-flash-lite` | 6/10 đúng, trung vị 0,82 s |
+| 10 yêu cầu trên ảnh Cài đặt Windows thật, kèm danh sách nút | `gemini-3.5-flash-lite` | 10/10 đúng, trung vị 0,91 s |
+| Hiểu câu đồng ý hoặc từ chối bằng giọng tổng hợp | `gemini-3.5-flash-lite` | 5/5 câu, 0,75–1,03 s |
 | Đọc tiếng Việt, tiếng đầu tiên | `gemini-3.8-flash-lite-tts` | 0,57 s |
 
-Số mẫu còn nhỏ, chỉ đủ để chọn model. Hai kết luận kéo theo thiết kế:
+Số mẫu còn nhỏ, chỉ đủ để chọn model. Model ghi ở bảng là model chính, lúc nó chậm thì model dự phòng có thể trả lời thay. Hai kết luận kéo theo thiết kế:
 
 - Máy chủ miễn phí đôi lúc chậm, nên quá 1,6 s chưa có phản hồi thì gọi thêm model dự phòng, bên nào xong trước dùng bên đó.
 - Gói miễn phí giới hạn 15 lượt/phút với model chính, nên một lượt gọi phải làm được nhiều bước, và việc đơn giản xử lý ngay trên máy.

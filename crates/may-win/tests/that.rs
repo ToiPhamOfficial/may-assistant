@@ -109,6 +109,23 @@ fn dieu_khien_that() {
     }
 }
 
+/// Phục vụ một trang web ngay trên máy này, trả về địa chỉ.
+fn page(html: &'static str) -> String {
+    use std::io::{Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", l.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut c in l.incoming().flatten() {
+            std::thread::spawn(move || {
+                let _ = c.read(&mut [0; 4096]);
+                let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close";
+                let _ = write!(c, "{head}\r\nContent-Length: {}\r\n\r\n{html}", html.len());
+            });
+        }
+    });
+    url
+}
+
 /// Ghi lại ảnh và danh sách nút của vài ứng dụng thật, để đo AI nhắm trúng tới đâu ở ngoài CI.
 #[test]
 fn danh_sach_nut() {
@@ -117,16 +134,15 @@ fn danh_sach_nut() {
         use windows::Win32::UI::HiDpi::*;
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
-    let page = std::env::temp_dir().join("quan-com.html");
-    std::fs::write(&page, include_str!("quan-com.html")).unwrap();
+    let page = page(include_str!("quan-com.html"));
     let d = WinDesk::default();
     d.uia.warm();
     let mut found = 0;
     for (name, target, window) in [
         ("cai-dat-mau", "ms-settings:colors", "settings"),
         ("rieng-tu", "ms-settings:privacy-webcam", "settings"),
-        ("thu-muc", "C:\\Windows", "windows"),
-        ("trang-web", page.to_str().unwrap(), "quan com"),
+        ("thu-muc", "C:\\Windows", "file explorer"),
+        ("trang-web", page.as_str(), "quan com"),
     ] {
         if let Err(e) = apps::launch(target) {
             println!("{name}: {e}");
