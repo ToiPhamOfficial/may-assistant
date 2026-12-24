@@ -203,13 +203,51 @@ fn giao_viec_bang_phim_tat() {
     let l = std::fs::read_to_string(&log).unwrap();
     assert!(l.contains("người dùng bấm dừng") && !l.contains("VIỆC CŨ"), "việc cũ phải dừng hẳn:\n{l}");
 
+    close_notepad(&d);
+}
+
+fn close_notepad(d: &WinDesk) {
     d.perform(&Op::Window { op: may_core::action::WindowOp::Close, title: "notepad".into() }).unwrap();
     nap(700);
     if wins::find("notepad").is_some() {
-        keys(&d, "tab");
-        keys(&d, "enter");
+        keys(d, "tab");
+        keys(d, "enter");
     }
     nap(500);
+}
+
+/// "mở notepad" làm ngay trên máy, không tốn lượt AI. Hỏi cách làm thì Mây vẽ lên màn hình chứ không bấm hộ.
+#[test]
+fn lenh_nhanh_va_che_do_day() {
+    let s = serve(|path, _| {
+        if path.contains("models?") {
+            return Canned(200, 0, "{}".into());
+        }
+        calls(&[
+            ("show", json!({"x": 98, "y": 188, "mark": "circle", "text": "Bấm File"})),
+            ("show", json!({"x": 500, "y": 560, "mark": "arrow", "text": "Chữ của bạn nằm ở đây"})),
+            ("done", json!({"message": "Bạn bấm File rồi chọn Save nhé.", "unfinished": ""})),
+        ])
+    });
+    let asked = |s: &may_test::Server| s.seen.lock().unwrap().iter().filter(|r| r.0.contains("Content")).count();
+    let d = desk();
+    let _may = launch("day", &s.url, false);
+    nap(1500);
+    ask(&d, "mở notepad");
+    let t = Instant::now();
+    keys(&d, "enter");
+    wait("lệnh nhanh: Notepad mở", || wins::find("notepad"));
+    println!("tính từ lúc nhấn Enter: {} ms", t.elapsed().as_millis());
+    nap(1200);
+    assert_eq!(asked(&s), 0, "lệnh đơn giản không được tốn lượt AI");
+
+    ask(&d, "dạy mình lưu tệp này");
+    keys(&d, "enter");
+    wait("AI trả lời", || (asked(&s) > 0).then_some(()));
+    nap(1500);
+    picture(&d, "day");
+    assert!(wins::find("save as").is_none(), "đang dạy thì không được bấm hộ");
+    close_notepad(&d);
 }
 
 #[test]
