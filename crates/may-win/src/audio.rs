@@ -103,6 +103,11 @@ impl Mic {
         rx.recv_timeout(Duration::from_secs(4)).unwrap_or_else(|_| Err("Micro không phản hồi.".into()))?;
         Ok(Mic { stop, th: Some(th) })
     }
+
+    /// Micro còn chạy không. Rút dây hay tắt tai nghe là hỏng ngay.
+    pub fn alive(&self) -> bool {
+        self.th.as_ref().is_some_and(|t| !t.is_finished())
+    }
 }
 
 impl Drop for Mic {

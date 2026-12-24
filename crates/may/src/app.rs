@@ -489,6 +489,15 @@ impl App {
             self.covered = covered;
             self.dirty = true;
         }
+        if self.mic.as_ref().is_some_and(|m| !m.alive()) {
+            log::write(|| "micro bị ngắt".into());
+            // Tai nghe vừa rút thì Windows thường đã chuyển sang micro khác, thử mở lại một lần.
+            let again = self.panel.phase == Phase::Listening;
+            self.stop_listening();
+            if again {
+                self.listen();
+            }
+        }
         let quiet = self.panel.t - self.panel.last;
         if self.panel.phase == Phase::Listening && self.heard_at.elapsed() > Duration::from_secs(25) {
             self.stop_listening();
