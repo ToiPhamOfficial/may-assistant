@@ -99,7 +99,7 @@ impl Prefs {
     }
 
     pub fn size(&self) -> (f32, f32) {
-        (W + M * 2.0, if self.welcome { 540.0 } else { 700.0 } + M * 2.0)
+        (W + M * 2.0, if self.welcome { 540.0 } else { 736.0 } + M * 2.0)
     }
 
     /// Trả về số mili giây nên đợi trước khung hình kế tiếp.
@@ -354,9 +354,9 @@ impl Prefs {
         p.button(Id::KeyGet, "Lấy khóa miễn phí", r(cx + sw + 10.0, y, gw, 34.0), false);
         y += 42.0;
         self.key_note(p, cx, y, cw);
-        y += 66.0;
+        y += 72.0;
         p.c.rrect(r(x, y - 8.0, w, 1.0), 0.0, th.line);
-        y += 6.0;
+        y += 10.0;
 
         p.label("Phím gọi Mây", x, y + 8.0, 14.5, true, false);
         let s = if self.capturing { "Nhấn tổ hợp phím mới…".into() } else { pretty(&self.cfg.hotkey) };
@@ -372,11 +372,11 @@ impl Prefs {
         y += 50.0;
 
         p.label("Tốc độ thao tác", x, y + 8.0, 14.5, true, false);
-        p.segments(r(cx, y, cw, 38.0), &["Nhanh", "Vừa", "Chậm để nhìn kịp"], self.slides[3].v, Id::Pace);
+        p.segments(r(cx, y, cw, 38.0), &["Nhanh", "Vừa", "Chậm"], self.slides[3].v, Id::Pace);
         y += 50.0;
 
         p.label("Cách kết nối", x, y + 8.0, 14.5, true, false);
-        p.segments(r(cx, y, cw, 38.0), &["Nhanh", "Trò chuyện liền mạch (thử)"], self.slides[5].v, Id::Motor);
+        p.segments(r(cx, y, cw, 38.0), &["Nhanh", "Liền mạch (thử)"], self.slides[5].v, Id::Motor);
         y += 50.0;
 
         p.label("Giọng nói", x, y + 8.0, 14.5, true, false);

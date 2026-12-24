@@ -141,7 +141,7 @@ fn face(c: &mut Canvas, cx: f32, cy: f32, u: f32, f: &Face, t: f32) {
             c.curve((x - 5.0 * u, y - 10.5 * u), (x, y - 14.0 * u), (x + 5.0 * u, y - 11.5 * u), EYE, 2.0 * u);
         }
         if m == Mood::Oops {
-            c.line(&[(x - 4.5 * u, y - (9.0 - s * 1.8) * u), (x + 4.5 * u, y - (9.0 + s * 1.8) * u)], EYE, 2.0 * u);
+            c.line(&[(x - 4.5 * u, y - (9.5 + s * 1.8) * u), (x + 4.5 * u, y - (9.5 - s * 1.8) * u)], EYE, 2.0 * u);
         }
         c.ellipse(
             cx + s * 23.0 * u + ox * 0.4,
