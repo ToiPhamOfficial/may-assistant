@@ -154,6 +154,9 @@ fn danh_sach_nut() {
         use windows::Win32::UI::HiDpi::*;
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
+    let long: String =
+        (0..3000).map(|i| format!("<p>Món {i} <a href='#{i}'>Xem {i}</a> <button>Thêm {i}</button></p>")).collect();
+    let long = page(format!("<meta charset=utf-8><title>Trang rất dài</title>{long}").leak());
     let page = page(include_str!("quan-com.html"));
     let d = WinDesk::default();
     d.uia.warm();
@@ -163,6 +166,7 @@ fn danh_sach_nut() {
         ("rieng-tu", "ms-settings:privacy-webcam", "settings"),
         ("thu-muc", "C:\\Windows", "file explorer"),
         ("trang-web", page.as_str(), "quan com"),
+        ("trang-dai", long.as_str(), "trang rat dai"),
     ] {
         if let Err(e) = apps::launch(target) {
             println!("{name}: {e}");
@@ -193,6 +197,16 @@ fn danh_sach_nut() {
         };
         wins::focus(w);
         std::thread::sleep(Duration::from_millis(2500));
+        if target.starts_with("http") {
+            // Như lúc người dùng vừa nhấn phím gọi Mây: hỏi trước, rồi mới tới lượt chụp.
+            let t = Instant::now();
+            d.peek();
+            println!("{name}: hỏi trước {} ms", t.elapsed().as_millis());
+            let t = Instant::now();
+            let s = d.shot().unwrap();
+            println!("{name}: chụp và liệt kê {} nút, {} ms", s.controls.len(), t.elapsed().as_millis());
+            assert!(s.controls.iter().any(|e| e.name.contains("Thêm")), "phải thấy nút trong trang web");
+        }
         for _ in 0..3 {
             let t = Instant::now();
             let o = d.uia.outline(w).get(Duration::from_secs(5)).unwrap_or_default();

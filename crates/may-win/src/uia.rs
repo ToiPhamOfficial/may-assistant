@@ -31,6 +31,8 @@ const PATIENCE: Duration = Duration::from_millis(350);
 pub struct Outline {
     pub controls: Vec<Element>,
     pub scroll: Option<u8>,
+    /// Có trang web nhưng trình duyệt chưa kịp mô tả gì bên trong. Nó chỉ bắt đầu làm khi có người hỏi lần đầu.
+    pub hollow: bool,
 }
 
 /// Lời hẹn trả kết quả. Quá giờ thì thôi, coi như không có.
@@ -131,6 +133,12 @@ fn at(c: &Ctx, x: i32, y: i32) -> Option<Element> {
     }
 }
 
+/// Trình duyệt, và các ứng dụng làm bằng Electron như Zalo hay VS Code.
+fn browser(w: HWND) -> bool {
+    let name = crate::wins::class(w);
+    name.starts_with("Chrome_WidgetWin") || name == "MozillaWindowClass"
+}
+
 fn outline(c: &Ctx, w: HWND) -> windows::core::Result<Outline> {
     unsafe {
         let root = c.ui.ElementFromHandle(w)?;
@@ -141,10 +149,18 @@ fn outline(c: &Ctx, w: HWND) -> windows::core::Result<Outline> {
         let all = root.FindAllBuildCache(TreeScope_Subtree, &cond, &c.cache)?;
         let mut out = Outline::default();
         let mut biggest = 0i64;
-        let mut bar = Rect::default();
+        let (mut bar, mut page) = (Rect::default(), Rect::default());
+        // Chưa thấy cả trang web cũng là chưa xong.
+        out.hollow = browser(w);
         for i in 0..all.Length()?.min(1500) {
             let el = all.GetElement(i)?;
             let Some(e) = read(&el) else { continue };
+            let kind = el.CachedControlType()?;
+            if out.hollow && kind == UIA_DocumentControlTypeId {
+                page = e.rect;
+            } else if out.hollow && page.contains(e.rect.center().0, e.rect.center().1) {
+                out.hollow = false;
+            }
             if e.rect.w < 3 || e.rect.h < 3 {
                 continue;
             }
@@ -159,7 +175,7 @@ fn outline(c: &Ctx, w: HWND) -> windows::core::Result<Outline> {
                 }
             }
             // Nút lên, xuống của thanh cuộn: đã có lệnh cuộn, kể ra chỉ thêm rối.
-            if el.CachedControlType()? == UIA_ScrollBarControlTypeId {
+            if kind == UIA_ScrollBarControlTypeId {
                 bar = e.rect;
             }
             let (x, y) = e.rect.center();
@@ -180,7 +196,7 @@ fn open() -> windows::core::Result<IUIAutomation> {
             .or_else(|_| CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER))?;
         if let Ok(u2) = ui.cast::<IUIAutomation2>() {
             let _ = u2.SetConnectionTimeout(300);
-            let _ = u2.SetTransactionTimeout(300);
+            let _ = u2.SetTransactionTimeout(1500);
         }
         Ok(ui)
     }

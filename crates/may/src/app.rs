@@ -537,6 +537,7 @@ impl App {
             hands::warm(self.client.clone(), self.desk.clone(), false);
         }
         if self.job.is_none() {
+            hands::peek(self.desk.clone());
             self.take_focus();
             if listen && self.client.is_some() {
                 self.listen();

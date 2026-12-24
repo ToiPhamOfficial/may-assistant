@@ -21,6 +21,8 @@ pub struct WinDesk {
     pub uia: uia::Uia,
     pub apps: apps::Apps,
     area: Mutex<Rect>,
+    /// Danh sách nút hỏi trước lúc người dùng vừa gọi Mây, kèm ảnh thu nhỏ để biết nó còn đúng không.
+    early: Mutex<Option<(isize, Thumb, uia::Outline)>>,
     /// Mốc `GetTickCount64` của lần cuối người dùng tự chạm chuột hay phím.
     pub touched: AtomicU64,
     pub through: Mutex<Option<Through>>,
@@ -28,6 +30,51 @@ pub struct WinDesk {
 }
 
 impl WinDesk {
+    /// Gọi khi người dùng vừa mở Mây, còn đang nói hoặc gõ. Ứng dụng nào được hỏi lần đầu cũng chậm, trình duyệt
+    /// còn phải dựng cả danh sách từ đầu, nên hỏi từ lúc này thì tới khi cần đã có sẵn.
+    pub fn peek(&self) {
+        let w = under();
+        if w.is_invalid() {
+            return;
+        }
+        let area = screen::monitor_rects(screen::monitor_of(w)).0;
+        let begin = Instant::now();
+        while begin.elapsed() < Duration::from_secs(3) {
+            let Ok(before) = self.screen.thumb(area) else { return };
+            let o = self.uia.outline(w).get(Duration::from_secs(2)).unwrap_or_default();
+            let ready = !o.hollow && !o.controls.is_empty();
+            *self.early.lock().unwrap() = Some((w.0 as isize, before, o));
+            if ready {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        may_core::log::write(|| format!("hỏi trước danh sách nút: {} ms", begin.elapsed().as_millis()));
+    }
+    /// Danh sách nút của `w`, chờ có hạn để không làm chậm Mây.
+    fn controls(&self, w: HWND, begin: Instant, first: Option<uia::Later<uia::Outline>>, now: &Thumb) -> uia::Outline {
+        let left = |max: Duration| max.saturating_sub(begin.elapsed()).max(Duration::from_millis(1));
+        let mut o = first.and_then(|o| o.get(left(OUTLINE))).unwrap_or_default();
+        if o.hollow || o.controls.is_empty() {
+            // Màn hình chưa đổi từ lúc hỏi trước thì danh sách đó vẫn đúng.
+            if let Some((h, then, early)) = self.early.lock().unwrap().take()
+                && h == w.0 as isize
+                && !early.hollow
+                && early.controls.len() > o.controls.len()
+                && then.diff(now) < 0.01
+            {
+                return early;
+            }
+        }
+        while o.hollow && begin.elapsed() < OUTLINE_WEB {
+            std::thread::sleep(Duration::from_millis(40));
+            match self.uia.outline(w).get(left(OUTLINE_WEB)) {
+                Some(more) => o = more,
+                None => break,
+            }
+        }
+        o
+    }
     pub fn touch(&self) {
         self.touched.store(unsafe { GetTickCount64() }, Ordering::Relaxed);
     }
@@ -47,7 +94,9 @@ impl WinDesk {
 }
 
 /// Chờ danh sách nút tối đa chừng này rồi thôi, để không làm chậm Mây.
-const OUTLINE: Duration = Duration::from_millis(350);
+const OUTLINE: Duration = Duration::from_millis(400);
+/// Trang web vừa mở thì trình duyệt cần thêm chút thời gian. Có danh sách thì AI bấm trúng hơn hẳn, đáng để đợi.
+const OUTLINE_WEB: Duration = Duration::from_millis(900);
 
 /// Cửa sổ người dùng đang làm việc. Nếu là cửa sổ của chính Mây thì lấy cái ngay bên dưới.
 fn under() -> HWND {
@@ -64,8 +113,7 @@ impl Desktop for WinDesk {
         let (f, area) = self.screen.shot(w)?;
         *self.area.lock().unwrap() = area;
         let (window, process) = self.foreground();
-        let left = OUTLINE.saturating_sub(begin.elapsed()).max(Duration::from_millis(1));
-        let o = outline.and_then(|o| o.get(left)).unwrap_or_default();
+        let o = self.controls(w, begin, outline, &f.thumb);
         may_core::log::write(|| {
             format!(
                 "chụp {window:?}: {} ms, {} nút, cuộn {:?}",

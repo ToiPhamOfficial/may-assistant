@@ -14,7 +14,7 @@ pub fn title(w: HWND) -> String {
     String::from_utf16_lossy(&b[..n])
 }
 
-fn class(w: HWND) -> String {
+pub fn class(w: HWND) -> String {
     let mut b = [0u16; 128];
     let n = unsafe { GetClassNameW(w, &mut b) }.max(0) as usize;
     String::from_utf16_lossy(&b[..n])
