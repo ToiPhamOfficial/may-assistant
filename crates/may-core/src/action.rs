@@ -336,8 +336,8 @@ fn every_tool() -> Value {
         ),
         f(
             "type_text",
-            "Type into the field that already has focus. Click the field first if needed.",
-            json!({"text": text("exact text"), "clear": flag("select all and replace what is there"), "enter": flag("press Enter afterwards"), "risky": risky()}),
+            "Type into the field that already has focus. Click the field first if needed. Write everything in ONE call, lists and paragraphs included: put \\n between lines.",
+            json!({"text": text("the complete text, may contain line breaks"), "clear": flag("select all and replace what is there"), "enter": flag("press Enter afterwards"), "risky": risky()}),
             &["text"]
         ),
         f(

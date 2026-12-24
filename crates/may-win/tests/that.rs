@@ -75,6 +75,19 @@ fn dieu_khien_that() {
     let got = wait("khay nhớ tạm", || sys::clipboard(HWND::default()));
     assert_eq!(got.replace("\r\n", "\n").replace('\r', "\n"), text);
 
+    // Một bức thư dài, gõ đè lên đoạn cũ, không được rơi chữ nào.
+    let long = "Gửi chị Lan, em xin phép nghỉ làm ngày mai vì gia đình có việc đột xuất cần em giải quyết trực tiếp.\n"
+        .repeat(12);
+    let t = Instant::now();
+    d.perform(&Op::Type { text: long.clone(), clear: true }).unwrap();
+    println!("gõ {} chữ: {} ms", long.chars().count(), t.elapsed().as_millis());
+    std::thread::sleep(Duration::from_millis(1200));
+    keys(&d, "ctrl+a");
+    keys(&d, "ctrl+c");
+    std::thread::sleep(Duration::from_millis(400));
+    let got = sys::clipboard(HWND::default()).unwrap_or_default().replace("\r\n", "\n").replace('\r', "\n");
+    assert_eq!(got, long);
+
     let f = d.focused();
     println!("đang có dấu nhắc: {f:?}");
     assert_eq!(f.unwrap().role, Role::Edit);
