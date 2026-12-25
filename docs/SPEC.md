@@ -62,13 +62,14 @@ Số mẫu còn nhỏ, chỉ đủ để chọn model. Giọng nói là giọng 
 
 ### Số đo hội thoại (25/12/2026)
 
-38 tình huống nối tiếp việc vừa làm, trên ảnh YouTube, Cài đặt, File Explorer và một trang đặt món (`examples/hoi_thoai.rs`).
+38 tình huống nối tiếp việc vừa làm, trên ảnh YouTube, Cài đặt, File Explorer và một trang đặt món (`examples/hoi_thoai.rs`, bộ câu ở `do-dac/`).
 Giọng tổng hợp được thu nhỏ còn một phần sáu và trộn tiếng ồn. Thời gian tính từ lúc dứt lời.
 
 | Bản | Giọng | Đúng | Trung vị |
 | --- | --- | --- | --- |
 | 0.1.0 | Tự nhiên, 19 câu đầu | 9/19 | 1,89 s |
-| 0.2.0 | Tự nhiên, đủ bộ (2 câu thiếu giọng) | 35/36, hỏi lại 1 | 1,8–2,0 s |
+| 0.2.0 | Tự nhiên, đủ bộ, nghỉ 20 giây mỗi câu, lúc 15 giờ | 35/38, hỏi lại 3 | 2,9 s |
+| 0.2.0 | Tự nhiên, đủ bộ (2 câu thiếu giọng), lúc 9 giờ | 35/36, hỏi lại 1 | 1,8–2,0 s |
 | 0.2.0 | Tự nhiên, không ồn, 13 câu | 12/13 | 1,75 s |
 | 0.2.0 | Đọc sai nhiều thanh điệu, 24 câu | 19/24, hỏi lại 2 | 1,3–1,6 s |
 
@@ -89,8 +90,8 @@ Các kết luận kéo theo thiết kế:
 
 | Mục tiêu | Ngưỡng | Đo được |
 | --- | --- | --- |
-| Từ lúc nói xong tới hành động đầu tiên | trung vị ≤ 2 s | trung vị 1,75–2,0 s (giọng tổng hợp, ảnh Windows thật) |
-| Làm đúng yêu cầu nói tiếp theo mạch chuyện | ≥ 90% | 47/49 lượt với giọng tự nhiên, xem mục 2 |
+| Từ lúc nói xong tới hành động đầu tiên | trung vị ≤ 2 s | trung vị 1,8–2,0 s lúc máy chủ vắng, 2,9 s lúc đông (giọng tổng hợp, ảnh Windows thật) |
+| Làm đúng yêu cầu nói tiếp theo mạch chuyện | ≥ 90% | 35/38 câu (92%), 3 câu còn lại Mây hỏi lại, xem mục 2 |
 | Ứng dụng vừa mở phải ở trước mặt | luôn luôn | Notepad lên trước sau 74 ms dù File Explorer đang che kín màn hình |
 | Lệnh xử lý ngay trên máy ("mở notepad", "tăng âm lượng") | ≤ 50 ms | 83–114 ms tới khi cửa sổ Notepad hiện ra, tính cả thời gian Windows mở Notepad |
 | RAM khi nghỉ | ≤ 40 MB | 29 MB, trong đó riêng của Mây 5 MB |

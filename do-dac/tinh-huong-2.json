@@ -1,0 +1,368 @@
+[
+ {
+  "anh": "youtube",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "mở danh sách phát",
+    "lam": [],
+    "dap": "Bạn muốn mở danh sách nào, Nhạc chill hay Nhạc hay vl?",
+    "nhanh": false,
+    "giay": 5
+   }
+  ],
+  "noi": "cái thứ hai ấy",
+  "dung": [
+   "bấm Nhạc hay vl"
+  ]
+ },
+ {
+  "anh": "youtube",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "mở telegram",
+    "lam": [
+     "Mở telegram"
+    ],
+    "dap": "Telegram mở rồi nè.",
+    "nhanh": false,
+    "giay": 8
+   }
+  ],
+  "noi": "không thấy lên",
+  "dung": [
+   "mở telegram",
+   "restore"
+  ]
+ },
+ {
+  "anh": "youtube",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "chuyển bài khác",
+    "lam": [
+     "Bấm “Tiếp theo (SHIFT+n)”"
+    ],
+    "dap": "Mây chuyển bài rồi nhé.",
+    "nhanh": false,
+    "giay": 20
+   }
+  ],
+  "noi": "thích bài này quá, thả tim đi",
+  "dung": [
+   "bấm Thích video này"
+  ]
+ },
+ {
+  "anh": "youtube-tat-tieng",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "tắt tiếng video đi",
+    "lam": [
+     "Bấm “Tắt tiếng (m)”"
+    ],
+    "dap": "Mây tắt tiếng video rồi nhé.",
+    "nhanh": false,
+    "giay": 9
+   }
+  ],
+  "noi": "phóng to lên",
+  "dung": [
+   "Toàn màn hình",
+   "Char('f')",
+   "maximize"
+  ]
+ },
+ {
+  "anh": "youtube-tat-tieng",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "tắt tiếng video đi",
+    "lam": [
+     "Bấm “Tắt tiếng (m)”"
+    ],
+    "dap": "Mây tắt tiếng video rồi nhé.",
+    "nhanh": false,
+    "giay": 9
+   },
+   {
+    "hoi": "mở notepad",
+    "lam": [
+     "Mở notepad"
+    ],
+    "dap": "Notepad mở rồi nè.",
+    "nhanh": false,
+    "giay": 60
+   }
+  ],
+  "noi": "ủa sao không có tiếng",
+  "dung": [
+   "bấm Bật tiếng",
+   "Char('m')",
+   "nói "
+  ]
+ },
+ {
+  "anh": "youtube-tat-tieng",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "tắt tiếng video đi",
+    "lam": [
+     "Bấm “Tắt tiếng (m)”"
+    ],
+    "dap": "Mây tắt tiếng video rồi nhé.",
+    "nhanh": false,
+    "giay": 9
+   }
+  ],
+  "noi": "mở bài hãy trao cho anh",
+  "dung": [
+   "bấm Hãy trao cho anh"
+  ]
+ },
+ {
+  "anh": "youtube",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "mở nhạc hay vl",
+    "lam": [
+     "Bấm “Nhạc chill”"
+    ],
+    "dap": "Mây mở danh sách Nhạc chill rồi nhé.",
+    "nhanh": false,
+    "giay": 10
+   }
+  ],
+  "noi": "nhầm rồi",
+  "dung": [
+   "bấm Nhạc hay vl"
+  ]
+ },
+ {
+  "anh": "cai-dat-mau",
+  "cua_so": "Settings",
+  "chuong_trinh": "applicationframehost.exe",
+  "truoc": [
+   {
+    "hoi": "mở cài đặt màu sắc",
+    "lam": [
+     "Mở ms-settings:colors"
+    ],
+    "dap": "Mây mở phần màu sắc rồi nhé.",
+    "nhanh": false,
+    "giay": 15
+   }
+  ],
+  "noi": "tắt hiệu ứng trong suốt đi",
+  "dung": [
+   "bấm Transparency"
+  ]
+ },
+ {
+  "anh": "cai-dat-mau",
+  "cua_so": "Settings",
+  "chuong_trinh": "applicationframehost.exe",
+  "truoc": [
+   {
+    "hoi": "tắt hiệu ứng trong suốt",
+    "lam": [
+     "Bấm “Transparency effects”"
+    ],
+    "dap": "Mây tắt rồi nhé.",
+    "nhanh": false,
+    "giay": 15
+   }
+  ],
+  "noi": "quay về phần hệ thống đi",
+  "dung": [
+   "bấm System"
+  ]
+ },
+ {
+  "anh": "rieng-tu",
+  "cua_so": "Settings",
+  "chuong_trinh": "applicationframehost.exe",
+  "truoc": [
+   {
+    "hoi": "mở quyền camera",
+    "lam": [
+     "Mở ms-settings:privacy-webcam"
+    ],
+    "dap": "Mây mở phần quyền camera rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "cho ứng dụng dùng camera đi",
+  "dung": [
+   "bấm Let apps access your camera"
+  ]
+ },
+ {
+  "anh": "thu-muc",
+  "cua_so": "Windows - File Explorer",
+  "chuong_trinh": "explorer.exe",
+  "truoc": [
+   {
+    "hoi": "mở thư mục windows",
+    "lam": [
+     "Mở C:\\Windows"
+    ],
+    "dap": "Mây mở thư mục Windows rồi nhé.",
+    "nhanh": false,
+    "giay": 10
+   }
+  ],
+  "noi": "vào phần tải xuống đi",
+  "dung": [
+   "bấm Downloads",
+   "downloads"
+  ]
+ },
+ {
+  "anh": "thu-muc",
+  "cua_so": "Windows - File Explorer",
+  "chuong_trinh": "explorer.exe",
+  "truoc": [
+   {
+    "hoi": "mở thư mục windows",
+    "lam": [
+     "Mở C:\\Windows"
+    ],
+    "dap": "Mây mở thư mục Windows rồi nhé.",
+    "nhanh": false,
+    "giay": 10
+   }
+  ],
+  "noi": "mở cái",
+  "dung": [
+   "nói "
+  ]
+ },
+ {
+  "anh": "thu-muc",
+  "cua_so": "Windows - File Explorer",
+  "chuong_trinh": "explorer.exe",
+  "truoc": [
+   {
+    "hoi": "mở zalo",
+    "lam": [
+     "Mở zalo"
+    ],
+    "dap": "Zalo mở rồi nè.",
+    "nhanh": false,
+    "giay": 9
+   }
+  ],
+  "noi": "mở lại lần nữa xem",
+  "dung": [
+   "mở zalo",
+   "restore"
+  ]
+ },
+ {
+  "anh": "trang-web",
+  "cua_so": "Quán Cơm Nhà - Personal - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "thêm cơm tấm vào giỏ",
+    "lam": [
+     "Bấm “Thêm cơm tấm”"
+    ],
+    "dap": "Mây thêm cơm tấm vào giỏ rồi nhé.",
+    "nhanh": false,
+    "giay": 11
+   }
+  ],
+  "noi": "với cả phở nữa",
+  "dung": [
+   "bấm Thêm phở bò"
+  ]
+ },
+ {
+  "anh": "trang-web",
+  "cua_so": "Quán Cơm Nhà - Personal - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "thêm phở bò",
+    "lam": [
+     "Bấm “Thêm phở bò”"
+    ],
+    "dap": "Mây thêm phở bò rồi nhé.",
+    "nhanh": false,
+    "giay": 11
+   }
+  ],
+  "noi": "khỏi lấy đũa nha",
+  "dung": [
+   "bấm Lấy thêm đũa"
+  ]
+ },
+ {
+  "anh": "trang-web",
+  "cua_so": "Quán Cơm Nhà - Personal - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "thêm phở bò",
+    "lam": [
+     "Bấm “Thêm phở bò”"
+    ],
+    "dap": "Mây thêm phở bò rồi nhé.",
+    "nhanh": false,
+    "giay": 30
+   }
+  ],
+  "noi": "tìm món gà đi",
+  "dung": [
+   "bấm Tìm món",
+   "gõ gà"
+  ]
+ },
+ {
+  "anh": "trang-web",
+  "cua_so": "Quán Cơm Nhà - Personal - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "thêm bún chả",
+    "lam": [
+     "Bấm “Thêm bún chả”"
+    ],
+    "dap": "Mây thêm bún chả rồi nhé.",
+    "nhanh": false,
+    "giay": 9
+   }
+  ],
+  "noi": "ok ngon rồi đó",
+  "dung": [
+   "nói "
+  ]
+ },
+ {
+  "anh": "youtube",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [],
+  "noi": "tắt tiếng video đi",
+  "dung": [
+   "bấm Tắt tiếng",
+   "Char('m')"
+  ]
+ }
+]

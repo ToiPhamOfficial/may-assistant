@@ -1,5 +1,6 @@
 //! Đo Mây có theo kịp mạch câu chuyện không: mỗi tình huống có những việc vừa làm trước đó rồi mới tới một câu nói mới.
 //! `GEMINI_API_KEY=... cargo run -p may-core --example hoi_thoai -- <thư mục ảnh> <tình huống.json> [on]`
+//! Bộ câu, ảnh và giọng nói có sẵn trong `do-dac/`, cách dùng ở `docs/BAN-GIAO.md`.
 //! Thêm `on` ở cuối thì thu nhỏ giọng và trộn tiếng ồn, giống ngồi xa micro. Thêm `go` thì gõ chữ.
 
 mod chung;
@@ -66,7 +67,10 @@ fn main() {
     });
     let list: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(&a[2]).unwrap()).unwrap();
     let area = Rect::new(0, 0, 1024, 768);
-    let (mut good, mut asked, mut all, mut times) = (0, 0, 0, vec![]);
+    // Khóa miễn phí chỉ được khoảng 15 lượt mỗi phút cho mỗi model, đo dồn dập là đo nhầm hạn mức.
+    // NGHI=20 thì đủ thưa để Mây không phải bỏ tai thứ hai, giống người dùng thật hơn.
+    let rest = std::env::var("NGHI").ok().and_then(|s| s.parse().ok()).unwrap_or(5);
+    let (mut good, mut asked, mut all, mut lean, mut times) = (0, 0, 0, 0, vec![]);
     for (n, c) in list.iter().enumerate() {
         let (pic, say) = (c["anh"].as_str().unwrap(), c["noi"].as_str().unwrap());
         if only.as_ref().is_some_and(|o| !o.split(',').any(|k| k == n.to_string()))
@@ -106,6 +110,8 @@ fn main() {
             memory: Arc::default(),
         };
         seed(&e, c["truoc"].as_array().unwrap());
+        let thrifty = client.thrifty();
+        lean += thrifty as u32;
         let t = Instant::now();
         let input = if typed { Input::Text(say.into()) } else { Input::Voice(pcm) };
         let r = e.run(input, &stop, &Gate::opened());
@@ -128,13 +134,13 @@ fn main() {
         } else {
             "SAI "
         };
-        println!("{mark} {n:>2} {ms:>5} ms  {say} | nghe: {} -> {what}", r.asked);
-        // Khóa miễn phí chỉ được khoảng 15 lượt mỗi phút cho mỗi model, đo dồn dập là đo nhầm hạn mức.
-        std::thread::sleep(Duration::from_secs(5));
+        let mode = if thrifty { " [tiết kiệm lượt]" } else { "" };
+        println!("{mark} {n:>2} {ms:>5} ms  {say} | nghe: {} -> {what}{mode}", r.asked);
+        std::thread::sleep(Duration::from_secs(rest));
     }
     times.sort();
     println!(
-        "{good}/{all} đúng, {asked} hỏi lại, {} sai, trung vị {} ms",
+        "{good}/{all} đúng, {asked} hỏi lại, {} sai, trung vị {} ms, {lean} câu chạy lúc đang tiết kiệm lượt",
         all - good - asked,
         times.get(times.len() / 2).copied().unwrap_or(0)
     );

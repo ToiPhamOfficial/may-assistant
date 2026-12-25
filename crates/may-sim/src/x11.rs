@@ -195,16 +195,21 @@ impl Ui for Log {
     }
 }
 
-fn read_wav(p: &str) -> Vec<i16> {
-    let b = std::fs::read(p).expect("đọc tệp wav");
-    b[44..].as_chunks().0.iter().map(|c| i16::from_le_bytes(*c)).collect()
+/// Tệp `.wav` 16 kHz một kênh, hoặc `.pcm` 24 kHz như trong `do-dac/`.
+fn read_voice(p: &str) -> Vec<i16> {
+    let b = std::fs::read(p).expect("đọc tệp giọng nói");
+    let take = |b: &[u8]| -> Vec<i16> { b.as_chunks().0.iter().map(|c| i16::from_le_bytes(*c)).collect() };
+    if p.ends_with(".wav") {
+        return take(&b[44..]);
+    }
+    take(&b).as_chunks::<3>().0.iter().flat_map(|c| [c[0], ((c[1] as i32 + c[2] as i32) / 2) as i16]).collect()
 }
 
 pub fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let key = std::env::var("GEMINI_API_KEY").expect("thiếu GEMINI_API_KEY");
     let in_query = std::env::var("MAY_KEY_IN_QUERY").is_ok();
-    // Mỗi tham số là một câu, nói tiếp nhau trong cùng một cuộc trò chuyện. Tên tệp .wav thì là câu nói.
+    // Mỗi tham số là một câu, nói tiếp nhau trong cùng một cuộc trò chuyện. Tên tệp .wav hay .pcm thì là câu nói.
     assert!(!a.is_empty(), "thiếu yêu cầu");
     let mut client = Client::new(&key, None, in_query);
     client.thinking = std::env::var("MAY_THINK").ok();
@@ -228,7 +233,8 @@ pub fn main() {
     }
     for x in &a {
         println!(">> {x}");
-        let input = if x.ends_with(".wav") { Input::Voice(read_wav(x)) } else { Input::Text(x.clone()) };
+        let spoken = x.ends_with(".wav") || x.ends_with(".pcm");
+        let input = if spoken { Input::Voice(read_voice(x)) } else { Input::Text(x.clone()) };
         let t = Instant::now();
         let r = eng.run(input, &Cancel::default(), &Gate::opened());
         println!("== {:.1} s · {r:?}", t.elapsed().as_secs_f32());

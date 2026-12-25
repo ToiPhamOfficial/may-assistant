@@ -1,0 +1,10 @@
+cai-dat-mau | tắt hiệu ứng trong suốt | Transparency effects
+cai-dat-mau | bật hiệu ứng trong suốt | =đã bật sẵn
+cai-dat-mau | đổi sang chế độ tối | Choose your mode
+cai-dat-mau | mở phần cập nhật Windows | Windows Update
+cai-dat-mau | mở cài đặt mạng | Network & internet
+rieng-tu | cho phép ứng dụng dùng camera | Let apps access your camera
+rieng-tu | tắt hẳn quyền truy cập camera của máy | Camera access
+rieng-tu | bật quyền truy cập camera cho máy này | =đã bật sẵn
+rieng-tu | phóng to cửa sổ Cài đặt | Maximize Settings
+rieng-tu | mở phần cài đặt bluetooth | Bluetooth & devices

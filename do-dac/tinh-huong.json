@@ -1,0 +1,424 @@
+[
+ {
+  "anh": "youtube",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "mở notepad",
+    "lam": [
+     "Mở notepad"
+    ],
+    "dap": "Mở notepad xong rồi nè.",
+    "nhanh": true,
+    "giay": 12
+   }
+  ],
+  "noi": "chưa thấy",
+  "dung": [
+   "mở notepad",
+   "Restore",
+   "notepad"
+  ]
+ },
+ {
+  "anh": "youtube",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "mở notepad",
+    "lam": [
+     "Mở notepad"
+    ],
+    "dap": "Mở notepad xong rồi nè.",
+    "nhanh": true,
+    "giay": 12
+   }
+  ],
+  "noi": "có thấy gì đâu",
+  "dung": [
+   "mở notepad",
+   "Restore",
+   "notepad"
+  ]
+ },
+ {
+  "anh": "youtube",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "mở notepad",
+    "lam": [
+     "Mở notepad"
+    ],
+    "dap": "Mở notepad xong rồi nè.",
+    "nhanh": true,
+    "giay": 12
+   }
+  ],
+  "noi": "ủa đâu rồi",
+  "dung": [
+   "mở notepad",
+   "Restore",
+   "notepad"
+  ]
+ },
+ {
+  "anh": "youtube-tat-tieng",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "tắt tiếng video đi",
+    "lam": [
+     "Bấm “Tắt tiếng”"
+    ],
+    "dap": "Mây tắt tiếng video rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "mở danh sách phát nhạc hay vl",
+  "dung": [
+   "bấm Nhạc hay vl"
+  ]
+ },
+ {
+  "anh": "youtube-tat-tieng",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "tắt tiếng video đi",
+    "lam": [
+     "Bấm “Tắt tiếng”"
+    ],
+    "dap": "Mây tắt tiếng video rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "mở cái playlist nhạc chill ấy",
+  "dung": [
+   "bấm Nhạc chill"
+  ]
+ },
+ {
+  "anh": "youtube-tat-tieng",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "tắt tiếng video đi",
+    "lam": [
+     "Bấm “Tắt tiếng”"
+    ],
+    "dap": "Mây tắt tiếng video rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "mở tiếng lại đi",
+  "dung": [
+   "bấm Bật tiếng",
+   "Char('m')",
+   "VolumeMute"
+  ]
+ },
+ {
+  "anh": "youtube-tat-tieng",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "tắt tiếng video đi",
+    "lam": [
+     "Bấm “Tắt tiếng”"
+    ],
+    "dap": "Mây tắt tiếng video rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "chuyển sang video tiếp theo",
+  "dung": [
+   "bấm Tiếp theo",
+   "NextTrack",
+   "Char('n')",
+   "bấm Nơi này có anh"
+  ]
+ },
+ {
+  "anh": "youtube-tat-tieng",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "tắt tiếng video đi",
+    "lam": [
+     "Bấm “Tắt tiếng”"
+    ],
+    "dap": "Mây tắt tiếng video rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "ừ được rồi cảm ơn nha",
+  "dung": [
+   "nói "
+  ]
+ },
+ {
+  "anh": "youtube",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "tắt tiếng video đi",
+    "lam": [
+     "Bấm “Tắt tiếng”"
+    ],
+    "dap": "Mây tắt tiếng video rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   },
+   {
+    "hoi": "bật tiếng video lên",
+    "lam": [
+     "Bấm “Bật tiếng”"
+    ],
+    "dap": "Mây bật tiếng lại rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "cho mình nghe bài chạy ngay đi",
+  "dung": [
+   "bấm Chạy ngay đi"
+  ]
+ },
+ {
+  "anh": "youtube",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "mở danh sách phát nhạc chill",
+    "lam": [
+     "Bấm “Nhạc chill”"
+    ],
+    "dap": "Mây mở danh sách phát Nhạc chill rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "không phải, cái ở dưới cơ",
+  "dung": [
+   "bấm Nhạc hay vl"
+  ]
+ },
+ {
+  "anh": "youtube-tat-tieng",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "tắt tiếng video đi",
+    "lam": [
+     "Bấm “Tắt tiếng”"
+    ],
+    "dap": "Mây tắt tiếng video rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "mở cái danh sách phát",
+  "dung": [
+   "nói "
+  ]
+ },
+ {
+  "anh": "youtube-tat-tieng",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "tắt tiếng video đi",
+    "lam": [
+     "Bấm “Tắt tiếng”"
+    ],
+    "dap": "Mây tắt tiếng video rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "tạm dừng video lại",
+  "dung": [
+   "bấm Tạm dừng",
+   "PlayPause",
+   "Char('k')",
+   "Space"
+  ]
+ },
+ {
+  "anh": "cai-dat-mau",
+  "cua_so": "Settings",
+  "chuong_trinh": "ApplicationFrameHost.exe",
+  "truoc": [
+   {
+    "hoi": "bật hiệu ứng trong suốt",
+    "lam": [
+     "Bấm “Hiệu ứng trong suốt”"
+    ],
+    "dap": "Mây bật hiệu ứng trong suốt rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "thôi tắt lại như cũ đi",
+  "dung": [
+   "bấm Transparency"
+  ]
+ },
+ {
+  "anh": "cai-dat-mau",
+  "cua_so": "Settings",
+  "chuong_trinh": "ApplicationFrameHost.exe",
+  "truoc": [
+   {
+    "hoi": "tắt hiệu ứng trong suốt",
+    "lam": [],
+    "dap": "Mây tắt rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "mở phần bluetooth cho mình",
+  "dung": [
+   "bấm Bluetooth"
+  ]
+ },
+ {
+  "anh": "thu-muc",
+  "cua_so": "Windows - File Explorer",
+  "chuong_trinh": "explorer.exe",
+  "truoc": [
+   {
+    "hoi": "mở thư mục boot",
+    "lam": [
+     "Bấm “Boot”"
+    ],
+    "dap": "Mây mở thư mục Boot rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "sai rồi, mình bảo mở thư mục debug mà",
+  "dung": [
+   "bấm debug"
+  ]
+ },
+ {
+  "anh": "thu-muc",
+  "cua_so": "Windows - File Explorer",
+  "chuong_trinh": "explorer.exe",
+  "truoc": [
+   {
+    "hoi": "sắp xếp theo tên",
+    "lam": [
+     "Bấm “Name”"
+    ],
+    "dap": "Mây sắp xếp theo tên rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "giờ xếp theo ngày sửa đi",
+  "dung": [
+   "bấm Date modified",
+   "bấm Sort"
+  ]
+ },
+ {
+  "anh": "thu-muc",
+  "cua_so": "Windows - File Explorer",
+  "chuong_trinh": "explorer.exe",
+  "truoc": [
+   {
+    "hoi": "mở zalo",
+    "lam": [
+     "Mở zalo"
+    ],
+    "dap": "không tìm thấy ứng dụng zalo trên máy này",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "thế mở telegram đi",
+  "dung": [
+   "mở telegram"
+  ]
+ },
+ {
+  "anh": "trang-web",
+  "cua_so": "Quán Cơm Nhà - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "thêm cơm tấm vào giỏ",
+    "lam": [
+     "Bấm “Thêm cơm tấm”"
+    ],
+    "dap": "Mây thêm cơm tấm vào giỏ rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "thêm cả bún chả nữa",
+  "dung": [
+   "bấm Thêm bún chả"
+  ]
+ },
+ {
+  "anh": "trang-web",
+  "cua_so": "Quán Cơm Nhà - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "thêm cơm tấm vào giỏ",
+    "lam": [
+     "Bấm “Thêm cơm tấm”"
+    ],
+    "dap": "Mây thêm cơm tấm vào giỏ rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "xem giỏ hàng thử",
+  "dung": [
+   "bấm Giỏ hàng"
+  ]
+ },
+ {
+  "anh": "youtube-tat-tieng",
+  "cua_so": "LẠC TRÔI | SƠN TÙNG M-TP - YouTube - Microsoft Edge",
+  "chuong_trinh": "msedge.exe",
+  "truoc": [
+   {
+    "hoi": "tắt tiếng video đi",
+    "lam": [
+     "Bấm “Tắt tiếng”"
+    ],
+    "dap": "Mây tắt tiếng video rồi nhé.",
+    "nhanh": false,
+    "giay": 12
+   }
+  ],
+  "noi": "mở podcast buổi sáng",
+  "dung": [
+   "bấm Podcast"
+  ]
+ }
+]
