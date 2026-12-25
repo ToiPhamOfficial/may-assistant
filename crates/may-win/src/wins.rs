@@ -91,6 +91,45 @@ pub fn find(title_like: &str) -> Option<HWND> {
         .map(|i| all[i])
 }
 
+/// Cửa sổ còn đó và người dùng nhìn thấy được.
+pub fn usable(w: HWND) -> bool {
+    unsafe { IsWindow(Some(w)) }.as_bool() && normal(w)
+}
+
+/// Cửa sổ có phải của ứng dụng tên này không, xét theo tiêu đề và tên chương trình.
+pub fn belongs(w: HWND, app: &str) -> bool {
+    named(&fold(&format!("{} {}", title(w), process(w))), app)
+}
+
+fn named(window: &str, app: &str) -> bool {
+    let app = fold(app);
+    let words = app.split(|c: char| !c.is_alphanumeric());
+    // Tên hãng không nói lên đó là ứng dụng nào.
+    let mut own =
+        words.filter(|t| t.len() > 1 && !["microsoft", "google", "desktop", "app", "exe"].contains(t)).peekable();
+    own.peek().is_some() && own.all(|t| window.contains(t))
+}
+
+pub fn browser(w: HWND) -> bool {
+    const NAMES: [&str; 9] = [
+        "msedge.exe",
+        "chrome.exe",
+        "firefox.exe",
+        "browser.exe",
+        "brave.exe",
+        "opera.exe",
+        "vivaldi.exe",
+        "arc.exe",
+        "zen.exe",
+    ];
+    !w.is_invalid() && NAMES.contains(&process(w).as_str())
+}
+
+/// Windows chỉ cho chương trình vừa nhận thao tác được đưa cửa sổ lên trước. Một cú nhích chuột 0 pixel là đủ.
+pub fn claim() {
+    let _ = crate::input::nudge();
+}
+
 /// Đưa cửa sổ lên trước, kể cả khi Windows đang chặn việc giành quyền.
 pub fn focus(w: HWND) -> bool {
     unsafe {
@@ -98,6 +137,10 @@ pub fn focus(w: HWND) -> bool {
             let _ = ShowWindow(w, SW_RESTORE);
         }
         if GetForegroundWindow() == w || SetForegroundWindow(w).as_bool() && GetForegroundWindow() == w {
+            return true;
+        }
+        claim();
+        if SetForegroundWindow(w).as_bool() && GetForegroundWindow() == w {
             return true;
         }
         let me = GetCurrentThreadId();
@@ -138,4 +181,20 @@ pub fn act(op: WindowOp, title_like: &str) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nhan_ra_cua_so_cua_ung_dung() {
+        assert!(named("untitled - notepad notepad.exe", "Notepad"));
+        assert!(named("zalo zalo.exe", "Zalo"));
+        assert!(named("telegram (12) telegram.exe", "Telegram Desktop"));
+        assert!(named("the moi - google chrome chrome.exe", "Google Chrome"));
+        assert!(named("tep 1 va 3 trang khac - microsoft edge msedge.exe", "Microsoft Edge"));
+        assert!(!named("google drive - firefox firefox.exe", "Google Chrome"));
+        assert!(!named("bat ky.txt - notepad notepad.exe", "Microsoft"));
+    }
 }

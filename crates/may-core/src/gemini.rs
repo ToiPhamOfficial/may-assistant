@@ -18,6 +18,8 @@ pub const TTS_MODELS: &[&str] = &["gemini-3.8-flash-lite-tts", "gemini-3.8-flash
 
 /// Quá thời gian này chưa có chữ nào thì gọi thêm model kế tiếp chạy song song.
 const HEDGE: Duration = Duration::from_millis(1000);
+/// Nghe tiếng Việt nói nhỏ hoặc ồn chắc nhất trong các model đủ nhanh.
+const LISTENER: &str = "gemini-3.1-flash-lite";
 /// Chỉ những model này đủ nhanh và đủ giỏi để thay nhau đứng đầu.
 const FRONT: usize = 2;
 
@@ -211,10 +213,33 @@ impl Client {
         body: &Value,
         cancel: &Cancel,
         race: bool,
+        on_part: impl FnMut(&Value) -> bool,
+    ) -> Result<Reply, ApiError> {
+        self.stream_from(self.fastest_first(self.awake(&self.models)), body, cancel, race, on_part)
+    }
+
+    /// Như `stream` nhưng ưu tiên model nghe giỏi nhất thay vì model nhanh nhất.
+    pub fn listen(
+        self: &Arc<Self>,
+        body: &Value,
+        cancel: &Cancel,
+        on_part: impl FnMut(&Value) -> bool,
+    ) -> Result<Reply, ApiError> {
+        let mut models = self.awake(&self.models);
+        models.sort_by_key(|m| m != LISTENER);
+        self.stream_from(models, body, cancel, false, on_part)
+    }
+
+    fn stream_from(
+        self: &Arc<Self>,
+        models: Vec<String>,
+        body: &Value,
+        cancel: &Cancel,
+        race: bool,
         mut on_part: impl FnMut(&Value) -> bool,
     ) -> Result<Reply, ApiError> {
         let start = Instant::now();
-        let mut queue = self.fastest_first(self.awake(&self.models)).into_iter();
+        let mut queue = models.into_iter();
         let mut begun: Vec<Instant> = vec![];
         let (tx, rx) = channel::<(usize, Ev)>();
         let abandon = Cancel::default();
@@ -226,13 +251,19 @@ impl Client {
         let mut first = Duration::ZERO;
         let mut hedge_at = Instant::now();
         let mut retries = 0;
+        let mut again = false;
         let out = loop {
             if cancel.is() {
                 break Err(ApiError::Cancelled);
             }
-            if winner.is_none() && Instant::now() >= hedge_at && alive < 3 {
+            if winner.is_none() && Instant::now() >= hedge_at && alive < 4 {
                 // Quá tải thường chỉ kéo dài vài trăm mili giây, thử lại model chính trước khi chịu thua.
                 let next = queue.next().or_else(|| {
+                    // Mọi lượt đều kẹt: gọi lại một lượt mới, vì thường chỉ kẹt đúng lượt đó chứ không phải cả máy chủ.
+                    if alive > 0 && !again && begun.last().is_some_and(|t| t.elapsed() >= HEDGE) {
+                        again = true;
+                        return self.awake(&running).into_iter().next();
+                    }
                     if alive > 0 || last_err != Some(ApiError::Busy) || retries >= 3 {
                         return None;
                     }

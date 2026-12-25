@@ -80,7 +80,8 @@ pub fn start(eng: Engine, id: u32, input: Input, cancel: Cancel, gate: Gate, pos
         if local.is_some() && !gate.wait(&cancel) {
             return;
         }
-        let rep = local.and_then(|l| eng.run_local(&l)).unwrap_or_else(|| eng.run(input, &cancel, &gate));
+        let asked = if let Input::Text(t) = &input { t.clone() } else { String::new() };
+        let rep = local.and_then(|l| eng.run_local(&l, &asked)).unwrap_or_else(|| eng.run(input, &cancel, &gate));
         may_core::log::write(|| format!("việc {id}: {rep:?}"));
         post.send(Msg::Done(id, rep));
     });

@@ -12,6 +12,8 @@ pub enum Local {
     VolumeStep(i8),
     /// Mở ứng dụng, chỉ khi máy có ứng dụng tên đó.
     OpenIfInstalled(String),
+    /// Tắt hoặc mở tiếng của cả máy.
+    Mute(bool),
     Stop,
     Clock,
 }
@@ -71,7 +73,8 @@ pub fn parse(input: &str) -> Option<Local> {
         "dung" | "dung lai" | "thoi" | "stop" | "huy" | "cancel" | "ngung" => Stop,
         "tang am luong" | "to len" | "cho to len" | "volume up" | "van to len" => VolumeStep(10),
         "giam am luong" | "nho lai" | "cho nho lai" | "volume down" | "van nho lai" => VolumeStep(-10),
-        "tat tieng" | "mo tieng" | "bat tieng" | "mute" | "unmute" | "tat am" => key("volumemute"),
+        "tat tieng" | "mute" | "tat am" => Mute(true),
+        "mo tieng" | "bat tieng" | "unmute" => Mute(false),
         "tam dung nhac" | "dung nhac" | "phat nhac" | "tiep tuc nhac" | "play" | "pause" => key("playpause"),
         "bai tiep theo" | "chuyen bai" | "next" | "bai tiep" => key("nexttrack"),
         "bai truoc" | "bai truoc do" => key("prevtrack"),
@@ -146,9 +149,17 @@ fn more(s: &str, original: &str) -> Option<Local> {
         if p == "mo trang " || p == "vao trang " {
             return crate::action::web_url(name).map(|u| Local::Do(Action::OpenUrl(u)));
         }
-        return Some(Local::OpenIfInstalled(name.to_string()));
+        return Some(Local::OpenIfInstalled(spoken(original, name)));
     }
     None
+}
+
+/// Tìm lại `name` trong câu gốc để giữ dấu tiếng Việt, vì Mây sẽ đọc tên này lên.
+fn spoken(original: &str, name: &str) -> String {
+    let words: Vec<&str> =
+        original.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).collect();
+    let n = name.split(' ').count();
+    words.windows(n).map(|w| w.join(" ")).find(|w| fold(w) == name).unwrap_or_else(|| name.to_string())
 }
 
 pub fn percent(s: &str) -> String {
@@ -238,7 +249,8 @@ mod tests {
             parse("Mở YouTube tìm nhạc chill"),
             Some(Local::Do(Action::OpenUrl("https://www.youtube.com/results?search_query=nh%E1%BA%A1c+chill".into())))
         );
-        assert_eq!(parse("mở Notepad đi"), Some(Local::OpenIfInstalled("notepad".into())));
+        assert_eq!(parse("mở Notepad đi"), Some(Local::OpenIfInstalled("Notepad".into())));
+        assert_eq!(parse("mở máy tính giúp mình"), Some(Local::OpenIfInstalled("máy tính".into())));
         assert_eq!(parse("Dừng lại!"), Some(Local::Stop));
         assert_eq!(parse("mở youtube"), Some(Local::Do(Action::OpenUrl("https://www.youtube.com".into()))));
         assert_eq!(

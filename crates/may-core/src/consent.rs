@@ -15,7 +15,7 @@ or anything you are not sure about.";
 pub fn consent(client: &Arc<Client>, question: &str, pcm: &[i16], cancel: &Cancel) -> Result<Option<bool>, ApiError> {
     let body = json!({
         "contents": [{"role": "user", "parts": [
-            inline("audio/wav", &vad::wav(pcm, vad::RATE as u32)),
+            inline("audio/wav", &vad::wav(&vad::louder(pcm), vad::RATE as u32)),
             {"text": format!("The question was: {question:?}")}
         ]}],
         "systemInstruction": {"parts": [{"text": RULES}]},

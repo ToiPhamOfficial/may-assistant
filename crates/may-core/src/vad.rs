@@ -34,9 +34,12 @@ pub struct Vad {
     pub level: f32,
 }
 
-const PRE: usize = RATE * 3 / 10;
+/// Giữ lại nửa giây trước khi nghe thấy tiếng, vì phụ âm đầu thường rất nhỏ.
+const PRE: usize = RATE / 2;
 const PAUSE_FRAMES: u32 = 18; // 360 ms
-const END_FRAMES: u32 = 40; // 800 ms
+/// 1,2 giây. AI được gọi từ nhịp `Pause` và cũng cần chừng đó mới trả lời, nên đợi thêm không làm Mây chậm đi,
+/// mà người nói ngập ngừng thì không bị cắt ngang câu.
+const END_FRAMES: u32 = 60;
 const MIN_VOICED: u32 = 9; // 180 ms
 /// Nhớ mức vọng của 3 giây gần nhất lúc Mây nói.
 const ECHO_KEEP: usize = 150;
@@ -177,6 +180,19 @@ impl Vad {
     }
 }
 
+/// Kéo giọng nhỏ lên mức dễ nghe. Micro để xa thì AI hay nghe thiếu chữ, dù bộ nhận biết vẫn bắt được tiếng.
+pub fn louder(pcm: &[i16]) -> Vec<i16> {
+    let mut v: Vec<u16> = pcm.iter().map(|s| s.unsigned_abs()).collect();
+    if v.is_empty() {
+        return vec![];
+    }
+    // Bỏ qua vài tiếng lách cách to nhất.
+    let k = (v.len() - 1) * 995 / 1000;
+    let peak = *v.select_nth_unstable(k).1;
+    let gain = (16_000.0 / peak.max(1) as f32).clamp(1.0, 12.0);
+    pcm.iter().map(|s| (*s as f32 * gain) as i16).collect()
+}
+
 /// Đóng gói WAV 16-bit một kênh.
 pub fn wav(pcm: &[i16], rate: u32) -> Vec<u8> {
     let n = (pcm.len() * 2) as u32;
@@ -224,19 +240,19 @@ mod tests {
 
     #[test]
     fn mot_cau_noi() {
-        let ev = run(&mut Vad::default(), &[(1000, 50.0), (1000, 5000.0), (1200, 50.0)]);
-        assert_eq!(ev, ["start", "pause14", "end14"]);
+        let ev = run(&mut Vad::default(), &[(1000, 50.0), (1000, 5000.0), (1400, 50.0)]);
+        assert_eq!(ev, ["start", "pause16", "end16"]);
     }
 
     #[test]
     fn ngung_mot_nhip_roi_noi_tiep() {
-        let ev = run(&mut Vad::default(), &[(500, 50.0), (600, 5000.0), (500, 50.0), (600, 5000.0), (1000, 50.0)]);
-        assert_eq!(ev, ["start", "pause10", "resume", "pause21", "end21"]);
+        let ev = run(&mut Vad::default(), &[(500, 50.0), (600, 5000.0), (1000, 50.0), (600, 5000.0), (1400, 50.0)]);
+        assert_eq!(ev, ["start", "pause12", "resume", "pause28", "end28"]);
     }
 
     #[test]
     fn bo_qua_tieng_dong_ngan() {
-        let ev = run(&mut Vad::default(), &[(500, 50.0), (80, 6000.0), (1200, 50.0)]);
+        let ev = run(&mut Vad::default(), &[(500, 50.0), (80, 6000.0), (1400, 50.0)]);
         assert_eq!(ev, ["start", "end0"]);
         assert!(run(&mut Vad::default(), &[(3000, 150.0)]).is_empty());
     }
@@ -285,6 +301,19 @@ mod tests {
             let ev = talk(echo, user);
             assert!(ev.first().is_some_and(|e| e.1 == "start" && (4000..4500).contains(&e.0)), "vọng {echo}: {ev:?}");
         }
+    }
+
+    #[test]
+    fn keo_giong_nho_len() {
+        let top = |v: &[i16]| v.iter().map(|s| s.abs()).max().unwrap();
+        assert!((15_000..18_000).contains(&top(&louder(&tone(300, 2000.0)))));
+        // Rất nhỏ thì cũng chỉ kéo có mức, để không biến tiếng xì thành tiếng gào. Đã to thì để nguyên.
+        assert!(top(&louder(&tone(300, 100.0))) <= 1200);
+        assert_eq!(louder(&tone(300, 20_000.0)), tone(300, 20_000.0));
+        let mut click = tone(300, 1000.0);
+        click[5] = 30_000;
+        assert!(louder(&click)[1000..].iter().any(|s| *s > 10_000) && louder(&click)[5] == i16::MAX);
+        assert!(louder(&[]).is_empty());
     }
 
     #[test]

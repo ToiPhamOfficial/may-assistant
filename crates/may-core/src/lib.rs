@@ -10,6 +10,7 @@ pub mod gemini;
 pub mod geom;
 pub mod intent;
 pub mod keys;
+pub mod listen;
 pub mod log;
 pub mod policy;
 pub mod text;

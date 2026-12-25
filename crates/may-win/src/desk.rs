@@ -152,12 +152,16 @@ impl Desktop for WinDesk {
             Op::Scroll { x, y, dir, amount } => self.mouse(|| input::scroll(*x, *y, *dir, *amount)),
             Op::Type { text, clear } => input::text(text, *clear, || stop.is()),
             Op::Keys { combo, times } => input::keys(combo, *times),
-            Op::OpenApp(n) => self.apps.open(n),
-            Op::OpenUrl(u) => apps::launch(u),
+            Op::OpenApp(n) => self.apps.open(n, || stop.is()),
+            Op::OpenUrl(u) => apps::browse(u, || stop.is()),
             Op::Window { op, title } => wins::act(*op, title),
             Op::Volume(v) => crate::sys::set_volume(*v as f32 / 100.0),
+            Op::Mute(on) => crate::sys::set_muted(*on),
             Op::VolumeStep(d) => crate::sys::volume().and_then(|v| crate::sys::set_volume(v + *d as f32 / 100.0)),
         }
+    }
+    fn muted(&self) -> Option<bool> {
+        crate::sys::muted()
     }
     fn installed(&self, name: &str) -> bool {
         self.apps.find(name).is_some()

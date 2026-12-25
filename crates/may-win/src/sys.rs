@@ -35,6 +35,14 @@ pub fn set_volume(v: f32) -> Result<(), String> {
         .map_err(crate::err("không chỉnh được âm lượng"))
 }
 
+pub fn muted() -> Option<bool> {
+    endpoint().and_then(|v| unsafe { v.GetMute() }).ok().map(|b| b.as_bool())
+}
+
+pub fn set_muted(on: bool) -> Result<(), String> {
+    endpoint().and_then(|e| unsafe { e.SetMute(on, std::ptr::null()) }).map_err(crate::err("không chỉnh được âm thanh"))
+}
+
 fn blob(d: &[u8]) -> CRYPT_INTEGER_BLOB {
     CRYPT_INTEGER_BLOB { cbData: d.len() as u32, pbData: d.as_ptr().cast_mut() }
 }

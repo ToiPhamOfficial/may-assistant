@@ -22,6 +22,12 @@ pub fn calls(list: &[(&str, Value)]) -> Canned {
     Canned(200, 0, lines)
 }
 
+/// Lượt trả lời bằng chữ, dùng cho bước nghe hiểu.
+pub fn says(v: Value) -> Canned {
+    let p = json!({"text": v.to_string()});
+    Canned(200, 0, format!("data: {}\n\n", json!({"candidates": [{"content": {"parts": [p]}}]})))
+}
+
 pub struct Server {
     pub url: String,
     /// Mọi yêu cầu đã nhận: đường dẫn và nội dung.

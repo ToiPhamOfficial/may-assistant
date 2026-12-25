@@ -8,7 +8,7 @@ use may_core::gemini::{ApiError, Client};
 use may_core::geom::{Rect, Thumb};
 use may_core::intent;
 use may_core::policy::{AskLevel, Element, Question, Role};
-use may_test::{Canned, Server, calls, serve};
+use may_test::{Canned, Server, calls, says, serve};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -64,7 +64,7 @@ impl Desktop for Fake {
         if *self.broken.lock().unwrap() { Err("hỏng".into()) } else { Ok(()) }
     }
     fn installed(&self, n: &str) -> bool {
-        n == "notepad"
+        n.to_lowercase() == "notepad"
     }
     fn user_idle(&self) -> Duration {
         self.idle.lock().unwrap().unwrap_or(Duration::from_secs(99))
@@ -225,6 +225,19 @@ fn may_chu_cham_thi_goi_them_model_du_phong() {
 }
 
 #[test]
+fn moi_luot_deu_ket_thi_goi_lai() {
+    let s = serve(|_, i| {
+        let mut c = calls(&[("done", json!({"message": "ok"}))]);
+        // Ba lượt đầu, mỗi model một lượt, đều treo.
+        c.1 = if i < 3 { 15_000 } else { 50 };
+        c
+    });
+    let t = Instant::now();
+    assert!(rig(&s, true).text("x").ok);
+    assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
+}
+
+#[test]
 fn khoa_sai_bao_ngay() {
     let s = serve(|_, _| Canned(400, 0, json!({"error": {"details": [{"reason": "API_KEY_INVALID"}]}}).to_string()));
     let rep = rig(&s, true).text("x");
@@ -234,7 +247,7 @@ fn khoa_sai_bao_ngay() {
 
 #[test]
 fn chua_noi_xong_thi_chua_dong_tay() {
-    let s = serve(|_, _| calls(&[("open_app", json!({"name": "notepad"})), ("done", json!({"message": "ok"}))]));
+    let s = serve(|_, _| hears("mở notepad", "new", "Mở notepad", "yes", ""));
     let r = Arc::new(rig(&s, true));
     let (c, g) = (Cancel::default(), Gate::default());
     let h = {
@@ -242,7 +255,7 @@ fn chua_noi_xong_thi_chua_dong_tay() {
         std::thread::spawn(move || r.eng.run(Input::Voice(vec![0; 1600]), &c, &g))
     };
     std::thread::sleep(Duration::from_millis(500));
-    assert!(r.ops().is_empty(), "cổng chưa mở");
+    assert!(r.ops().is_empty() && r.heard().is_empty(), "cổng chưa mở");
     g.open();
     assert!(h.join().unwrap().ok);
     assert_eq!(r.ops().len(), 1);
@@ -305,10 +318,10 @@ fn khong_mo_cua_so_dong_lenh() {
 fn lenh_nhanh_khong_goi_ai() {
     let s = serve(|_, _| panic!("không được gọi AI"));
     let r = rig(&s, true);
-    let rep = r.eng.run_local(&intent::parse("mở notepad").unwrap()).unwrap();
+    let rep = r.eng.run_local(&intent::parse("mở notepad").unwrap(), "mở notepad").unwrap();
     assert!(rep.ok && rep.first_action.unwrap() < Duration::from_millis(50));
     assert_eq!(r.ops(), [Op::OpenApp("notepad".into())]);
-    assert!(r.eng.run_local(&intent::parse("mở photoshop").unwrap()).is_none(), "không có thì nhường cho AI");
+    assert!(r.eng.run_local(&intent::parse("mở photoshop").unwrap(), "").is_none(), "không có thì nhường cho AI");
     assert!(s.seen.lock().unwrap().is_empty());
 }
 
@@ -423,21 +436,130 @@ fn danh_sach_nut_bot_o_lap_lai() {
     assert!(t.contains("tệp 39") && t.contains("button \"New\"") && t.contains("Ô tìm"), "{t}");
 }
 
+/// Mây nghe ra `heard` và hiểu là `request`.
+fn hears(heard: &str, link: &str, request: &str, sure: &str, ask: &str) -> Canned {
+    says(json!({"heard": heard, "link": link, "request": request, "sure": sure, "ask": ask}))
+}
+
+impl Rig {
+    fn voice(&self) -> Report {
+        self.eng.run(Input::Voice(vec![0; 1600]), &Cancel::default(), &Gate::opened())
+    }
+    fn heard(&self) -> Vec<String> {
+        let ev = self.ui.events.lock().unwrap();
+        ev.iter().filter_map(|e| if let UiEvent::Heard(s) = e { Some(s.clone()) } else { None }).collect()
+    }
+}
+
 #[test]
-fn nghe_va_lam_trong_cung_mot_luot() {
-    let s = serve(|_, _| {
-        calls(&[
-            ("open_app", json!({"heard": "Mở Notepad giúp mình", "name": "notepad"})),
-            ("done", json!({"heard": "-", "message": "Xong rồi nè."})),
-        ])
+fn nghe_truoc_roi_moi_chon_viec() {
+    let s = serve(|_, i| match i {
+        0 => hears("Mở Nhạc hay vl đi", "new", "Mở danh sách phát Nhạc hay vl", "yes", ""),
+        _ => calls(&[("click", json!({"x": 500, "y": 500})), ("done", json!({"message": "Xong rồi nè."}))]),
     });
     let r = rig(&s, false);
-    let rep = r.eng.run(Input::Voice(vec![0; 1600]), &Cancel::default(), &Gate::opened());
-    assert_eq!((rep.asked.as_str(), rep.steps, rep.actions), ("Mở Notepad giúp mình", 1, 1));
-    assert_eq!(r.ops(), [Op::OpenApp("notepad".into())]);
-    let heard: Vec<_> =
-        r.ui.events.lock().unwrap().iter().filter(|e| matches!(e, UiEvent::Heard(_))).cloned().collect();
-    assert_eq!(heard, [UiEvent::Heard("Mở Notepad giúp mình".into())]);
+    let rep = r.voice();
+    assert_eq!((rep.asked.as_str(), rep.end), ("Mở Nhạc hay vl đi", End::Done), "{rep:?}");
+    assert_eq!((r.heard(), r.ops().len()), (vec!["Mở Nhạc hay vl đi".to_string()], 1));
+    let seen = s.seen.lock().unwrap();
+    let (ear, hand) = (seen[0].1.to_string(), seen[1].1.to_string());
+    // Bước nghe chỉ có tiếng, bước làm chỉ có chữ và ảnh. Trộn vào một thì AI hay làm trước khi nghe xong.
+    assert!(ear.contains("audio/wav") && !ear.contains("image/jpeg") && !ear.contains("functionDeclarations"));
+    assert!(!hand.contains("audio/wav") && hand.contains("image/jpeg"));
+    assert!(hand.contains("Mở danh sách phát Nhạc hay vl"), "{hand}");
+}
+
+#[test]
+fn noi_lenh_nhanh_thi_khong_can_goi_ai_lan_hai() {
+    let s = serve(|_, _| hears("mở Notepad giúp mình", "new", "Mở Notepad", "yes", ""));
+    let r = rig(&s, false);
+    assert!(r.voice().ok);
+    assert_eq!((r.ops(), s.seen.lock().unwrap().len()), (vec![Op::OpenApp("Notepad".into())], 1));
+}
+
+#[test]
+fn noi_chua_thay_thi_hieu_la_viec_vua_roi() {
+    let s = serve(|_, _| hears("chưa thấy", "not_done", "Mở Notepad", "yes", ""));
+    let r = rig(&s, false);
+    // Lệnh nhanh gõ tay cũng phải được nhớ.
+    r.eng.run_local(&intent::parse("mở notepad").unwrap(), "mở notepad").unwrap();
+    let rep = r.voice();
+    assert_eq!(rep.asked, "chưa thấy");
+    assert_eq!(r.ops(), [Op::OpenApp("notepad".into()), Op::OpenApp("Notepad".into())]);
+    let ear = s.seen.lock().unwrap()[0].1.to_string();
+    assert!(ear.contains("mở notepad") && ear.contains("Mây did: Mở notepad"), "{ear}");
+}
+
+#[test]
+fn chua_chac_thi_hoi_lai_roi_noi_tiep_cau_tra_loi() {
+    let ask = "Bạn muốn mở danh sách nào, Nhạc chill hay Nhạc hay vl?";
+    let s = serve(move |_, i| match i {
+        0 => hears("mở cái danh sách phát", "new", "Mở danh sách phát", "no", ask),
+        1 => hears("cái thứ hai", "answer", "Mở danh sách phát Nhạc hay vl", "yes", ""),
+        _ => calls(&[("click", json!({"x": 500, "y": 500})), ("done", json!({"message": "Xong."}))]),
+    });
+    let r = rig(&s, false);
+    let rep = r.voice();
+    assert_eq!((rep.message.as_str(), rep.end, r.ops().len()), (ask, End::Asked, 0));
+    assert_eq!(r.ui.events.lock().unwrap().last(), Some(&UiEvent::Said { text: ask.into(), ok: true }));
+    assert_eq!((r.voice().end, r.ops().len()), (End::Done, 1));
+    let ear = s.seen.lock().unwrap()[1].1.to_string();
+    assert!(ear.contains("Nhạc chill hay Nhạc hay vl") && ear.contains("is waiting for the answer"), "{ear}");
+}
+
+#[test]
+fn khong_nghe_ra_loi_nao_thi_khong_doan() {
+    // Không chép được chữ nào mà vẫn bảo là hiểu: đó là đoán theo việc cũ, đúng lỗi của bản 0.1.0.
+    let s = serve(|_, _| hears(" - ", "follow_up", "Bật tiếng", "yes", ""));
+    let r = rig(&s, false);
+    let rep = r.voice();
+    assert!(rep.end == End::Asked && rep.message.contains("nói lại") && r.ops().is_empty(), "{rep:?}");
+    // AI trả lời linh tinh thì cũng hỏi lại.
+    let s = serve(|_, _| says(json!("hả?")));
+    let r = rig(&s, false);
+    assert!(r.voice().end == End::Asked && r.ops().is_empty());
+}
+
+#[test]
+fn tieng_on_thi_im_lang() {
+    let s = serve(|_, _| hears("", "new", "", "nothing", ""));
+    let r = rig(&s, false);
+    assert!(r.voice().ok && r.ops().is_empty() && r.heard().is_empty());
+    assert_eq!(r.ui.events.lock().unwrap().last(), Some(&UiEvent::Said { text: String::new(), ok: true }));
+    assert!(r.eng.memory.lock().unwrap().is_empty(), "tiếng ồn thì không có gì để nhớ");
+}
+
+#[test]
+fn nho_ca_viec_hong_va_viec_bi_dung() {
+    let s = serve(|_, _| calls(&[("open_app", json!({"name": "zalo"})), ("wait", json!({"ms": 5000}))]));
+    let r = Arc::new(rig(&s, true));
+    let stopped = |gate: Gate| {
+        let c = Cancel::default();
+        std::thread::scope(|k| {
+            k.spawn(|| r.eng.run(Input::Text("mở zalo nhắn mẹ".into()), &c, &gate));
+            std::thread::sleep(Duration::from_millis(500));
+            c.cancel();
+        });
+    };
+    // Người dùng còn đang nói tiếp nên lượt gọi sớm bị bỏ: coi như chưa từng có.
+    stopped(Gate::default());
+    assert!(r.eng.memory.lock().unwrap().is_empty());
+    stopped(Gate::opened());
+    *r.desk.broken.lock().unwrap() = true;
+    assert!(!r.eng.run_local(&intent::parse("mở notepad").unwrap(), "mở notepad").unwrap().ok);
+    let m = r.eng.memory.lock().unwrap();
+    assert_eq!(m.iter().map(|p| p.end).collect::<Vec<_>>(), [End::Stopped, End::Failed]);
+    assert_eq!((m[0].asked.as_str(), m[0].did.len()), ("mở zalo nhắn mẹ", 1), "{m:?}");
+}
+
+#[test]
+fn tat_tieng_may_thi_noi_ro_tat_hay_mo() {
+    let s = serve(|_, _| panic!("không được gọi AI"));
+    let r = rig(&s, true);
+    for t in ["tắt tiếng", "mở tiếng"] {
+        r.eng.run_local(&intent::parse(t).unwrap(), t).unwrap();
+    }
+    assert_eq!(r.ops(), [Op::Mute(true), Op::Mute(false)]);
 }
 
 #[test]
