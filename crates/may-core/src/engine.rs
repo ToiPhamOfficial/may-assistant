@@ -1,14 +1,15 @@
 //! Vòng lặp điều khiển: nhìn màn hình → AI ra lệnh → kiểm tra an toàn → làm → nhìn lại.
 
-use crate::action::{Action, Button, Dir, Mark, WindowOp, declarations};
+use crate::action::{Action, Button, Dir, Mark, Pt, WindowOp, declarations};
 use crate::cancel::{Cancel, Gate};
 use crate::config::Pace;
 use crate::gemini::{ApiError, Client, inline};
 use crate::geom::{Rect, Thumb};
 use crate::intent::{self, Local};
 use crate::keys::Combo;
-use crate::listen::{Heard, Link, Sure, listen};
+use crate::listen::{Heard, Link, SecondEar, Sure, listen};
 use crate::policy::{AskLevel, Element, Question, Role, Scene, Verdict, assess, is_shell};
+use crate::text::fold;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -170,6 +171,8 @@ pub struct Engine {
 
 const MAX_STEPS: u32 = 30;
 const REMEMBER: usize = 8;
+/// Đợi tai thứ hai thêm chừng này trước khi động tay.
+const SECOND: Duration = Duration::from_millis(200);
 
 const RULES: &str = "You are Mây, a cute, warm assistant who operates the user's Windows PC through tools. \
 You see a screenshot and act immediately.
@@ -226,7 +229,8 @@ impl Engine {
     fn hearing_scene(&self, s: &Shot) -> String {
         let mut names: Vec<String> = vec![];
         for e in s.controls.iter().filter(|e| !e.name.trim().is_empty()) {
-            let n = crate::action::shorten(e.name.trim(), 60);
+            let state = e.on.map_or("", |on| if on { " (ON)" } else { " (OFF)" });
+            let n = crate::action::shorten(e.name.trim(), 60) + state;
             if names.len() < 90 && !names.contains(&n) {
                 names.push(n);
             }
@@ -341,27 +345,44 @@ impl Engine {
     fn drive(&self, input: Input, cancel: &Cancel, gate: &Gate, rep: &mut Report) -> Result<(), ApiError> {
         let begin = Instant::now();
         let mut shot = self.desk.shot().map_err(ApiError::Bad)?;
-        let mut head = vec![inline("image/jpeg", &shot.jpeg)];
-        head.extend(controls_text(&shot).map(|t| json!({"text": t})));
-        let mut say = format!("Now: {}. {}\n{}\n", self.desk.now(), scene_line(&shot), self.recall());
         // Lời đã nghe, hiện lên khi chắc chắn người dùng nói xong.
         let mut heard = None;
-        match &input {
+        // Tai thứ hai và câu để hỏi lại nếu nó nghe khác.
+        let mut second: Option<(SecondEar, String)> = None;
+        let request = match &input {
             Input::Text(t) => {
                 rep.asked = t.trim().to_string();
-                say += &format!("The latest request, typed by the user: {}", rep.asked);
+                format!("The latest request, typed by the user: {}", rep.asked)
             }
             Input::Voice(pcm) => {
+                // Vừa hỏi lại xong thì tin câu trả lời, không hỏi tiếp lần nữa.
+                let asked = self.memory.lock().unwrap().back().is_some_and(|p| p.end == End::Asked);
+                let ear = (!asked && !self.client.thrifty()).then(|| SecondEar::start(&self.client, pcm));
                 let h = listen(&self.client, pcm, &self.hearing_scene(&shot), cancel)?;
-                if self.answer_now(&h, cancel, gate, rep)? {
+                if self.answer_now(&h, ear.as_ref(), cancel, gate, rep)? {
                     return Ok(());
                 }
                 rep.asked = h.heard.clone();
-                say += &told(&h);
-                heard = Some(h.heard);
+                let mut told = told(&h);
+                if let Some(a) = self.one_press(&h, &shot) {
+                    match self.press(a, &h, ear.as_ref(), &shot, begin, cancel, gate, rep)? {
+                        None => return Ok(()),
+                        Some(why) => {
+                            told += &why;
+                            shot = self.desk.shot().map_err(ApiError::Bad)?;
+                        }
+                    }
+                } else {
+                    second = ear.map(|e| (e, really(&h)));
+                    heard = Some(h.heard);
+                }
+                told
             }
-        }
-        head.push(json!({"text": say}));
+        };
+        let mut head = vec![inline("image/jpeg", &shot.jpeg)];
+        head.extend(controls_text(&shot).map(|t| json!({"text": t})));
+        let now = format!("Now: {}. {}\n{}\n", self.desk.now(), scene_line(&shot), self.recall());
+        head.push(json!({"text": now + &request}));
         let mut contents = vec![json!({"role": "user", "parts": head})];
         let sys = json!({"parts": [{"text": self.system()}]});
         let mut empty = 0;
@@ -394,8 +415,9 @@ impl Engine {
                 astray: &mut astray,
             };
             let mut text = String::new();
+            let mut unclear = None;
             // Có danh sách nút thật thì hai model giỏi ngang nhau, cho chạy đua ở bước đầu là lúc người dùng đang chờ.
-            let race = step == 0 && !shot.controls.is_empty();
+            let race = step == 0 && !shot.controls.is_empty() && !self.client.thrifty();
             let reply = self.client.stream(&body, cancel, race, |p| {
                 if let Some(t) = p["text"].as_str()
                     && p["thought"].as_bool() != Some(true)
@@ -408,7 +430,17 @@ impl Engine {
                         return false;
                     }
                     if let Some(h) = heard.take() {
+                        // Trò chuyện thì nghe nhầm cũng không hại gì. Sắp động tay thì phải chắc.
+                        if let Some((ear, ask)) = second.take()
+                            && p["functionCall"]["name"] != "done"
+                            && ear.disagrees(&h, SECOND)
+                        {
+                            unclear = Some(ask);
+                        }
                         self.ui.emit(UiEvent::Heard(h));
+                        if unclear.is_some() {
+                            return false;
+                        }
                     }
                     turn.call(&p["functionCall"]);
                 }
@@ -420,6 +452,10 @@ impl Engine {
             }
             if cancel.is() || !gate.wait(cancel) {
                 return Err(ApiError::Cancelled);
+            }
+            if let Some(ask) = unclear {
+                self.ask_back(ask, rep);
+                return Ok(());
             }
             if let Some(h) = heard.take() {
                 self.ui.emit(UiEvent::Heard(h));
@@ -461,7 +497,14 @@ impl Engine {
     }
 
     /// Những câu nói xử lý được ngay sau khi nghe: tiếng ồn, chưa rõ phải hỏi lại, lệnh nhanh. Trả về `true` nếu đã xong.
-    fn answer_now(&self, h: &Heard, cancel: &Cancel, gate: &Gate, rep: &mut Report) -> Result<bool, ApiError> {
+    fn answer_now(
+        &self,
+        h: &Heard,
+        ear: Option<&SecondEar>,
+        cancel: &Cancel,
+        gate: &Gate,
+        rep: &mut Report,
+    ) -> Result<bool, ApiError> {
         let can = |l: &Local| *l == Local::Clock || self.quick(l).is_some();
         let quick = match h.sure {
             Sure::Yes if h.link == Link::Chat => None,
@@ -485,15 +528,120 @@ impl Engine {
         self.ui.emit(UiEvent::Heard(h.heard.clone()));
         if h.sure == Sure::No {
             rep.asked = if h.heard.is_empty() { "(không nghe rõ)".into() } else { h.heard.clone() };
-            rep.message = h.ask.clone();
-            (rep.ok, rep.end) = (true, End::Asked);
-            self.ui.emit(UiEvent::Said { text: rep.message.clone(), ok: true });
+            self.ask_back(h.ask.clone(), rep);
+            return Ok(true);
+        }
+        // Lệnh nhanh không qua bước nhìn màn hình nên tai thứ hai có ít thời gian hơn, đáng đợi thêm một chút.
+        if ear.is_some_and(|e| e.disagrees(&h.heard, SECOND * 2)) {
+            rep.asked = h.heard.clone();
+            self.ask_back(really(h), rep);
             return Ok(true);
         }
         let Some(r) = quick.and_then(|l| self.local(&l)) else { return Ok(false) };
         *rep = Report { asked: h.heard.clone(), end: if r.ok { End::Done } else { End::Failed }, ..r };
         self.ui.emit(UiEvent::Said { text: rep.message.clone(), ok: rep.ok });
         Ok(true)
+    }
+
+    /// Tai đã chỉ ra đúng một nút cần bấm và nút đó có thật, không lẫn với cái nào khác.
+    fn one_press(&self, h: &Heard, s: &Shot) -> Option<Action> {
+        let want = fold(&h.press);
+        if want.is_empty() || h.link == Link::Chat {
+            return None;
+        }
+        let mut hits = s.controls.iter().filter(|e| fold(&e.name) == want);
+        let (e, None) = (hits.next()?, hits.next()) else { return None };
+        // Công tắc phải biết đang bật hay tắt, mục trong danh sách có khi phải bấm đúp: để AI nhìn rồi tính.
+        if !matches!(e.role, Role::Button | Role::Link | Role::MenuItem) || e.disabled || e.on.is_some() {
+            return None;
+        }
+        // Yêu cầu mới thì tên nút phải có từ người dùng vừa nói. Không thì là AI tự chọn giùm, cần nhìn kỹ hơn.
+        let words = |s: &str| -> Vec<String> {
+            fold(s).split(|c: char| !c.is_alphanumeric()).filter(|w| w.len() > 1).map(String::from).collect()
+        };
+        let said = words(&h.heard);
+        if h.link == Link::New && !words(&e.name).iter().any(|w| said.contains(w)) {
+            return None;
+        }
+        let (x, y) = e.rect.center();
+        // Có thứ khác đang che lên nút.
+        if self.desk.element_at(x, y).is_some_and(|t| !t.name.is_empty() && fold(&t.name) != want) {
+            return None;
+        }
+        let part = |v: i32, len: i32| v as f64 * 1000.0 / len.max(1) as f64;
+        Some(Action::Click {
+            at: Pt { x: part(x - s.area.x, s.area.w), y: part(y - s.area.y, s.area.h) },
+            button: Button::Left,
+            count: 1,
+            target: e.name.trim().to_string(),
+            risky: false,
+            switch: None,
+        })
+    }
+
+    /// Bấm luôn, khỏi hỏi AI lần nữa. Trả về `None` nếu đã xong, hoặc lý do phải nhờ AI nhìn lại.
+    #[allow(clippy::too_many_arguments)]
+    fn press(
+        &self,
+        a: Action,
+        h: &Heard,
+        ear: Option<&SecondEar>,
+        shot: &Shot,
+        begin: Instant,
+        cancel: &Cancel,
+        gate: &Gate,
+        rep: &mut Report,
+    ) -> Result<Option<String>, ApiError> {
+        if !gate.wait(cancel) {
+            return Err(ApiError::Cancelled);
+        }
+        self.ui.emit(UiEvent::Heard(h.heard.clone()));
+        if ear.is_some_and(|e| e.disagrees(&h.heard, SECOND * 2)) {
+            self.ask_back(really(h), rep);
+            return Ok(None);
+        }
+        let label = a.label();
+        let (mut doubted, mut nudges, mut astray) = (false, 0, 0);
+        let mut turn = Turn {
+            eng: self,
+            shot,
+            cancel,
+            begin,
+            rep,
+            results: vec![],
+            done: None,
+            stale: None,
+            failed: false,
+            unsure_switch: false,
+            opened: false,
+            wipe: false,
+            before: None,
+            doubted: &mut doubted,
+            nudges: &mut nudges,
+            astray: &mut astray,
+        };
+        let r = turn.act(a);
+        let (refused, still) = (turn.stale.is_some(), r.is_ok() && turn.no_effect());
+        if cancel.is() {
+            return Err(ApiError::Cancelled);
+        }
+        let message = match r {
+            Ok(_) if still => {
+                return Ok(Some(format!("\nMây already pressed {label:?} for this and nothing visible changed.")));
+            }
+            Ok(_) => format!("{label} xong rồi nè."),
+            Err(_) if refused => "Mình chưa bấm gì cả nhé.".into(),
+            Err(e) => return Ok(Some(format!("\nMây tried {label:?} for this but: {e}"))),
+        };
+        (rep.ok, rep.message) = (true, message.clone());
+        self.ui.emit(UiEvent::Said { text: message, ok: true });
+        Ok(None)
+    }
+
+    fn ask_back(&self, ask: String, rep: &mut Report) {
+        rep.message = ask;
+        (rep.ok, rep.end) = (true, End::Asked);
+        self.ui.emit(UiEvent::Said { text: rep.message.clone(), ok: true });
     }
 
     /// Đợi màn hình đứng yên rồi mới chụp, thay vì ngủ một khoảng cố định.
@@ -518,6 +666,10 @@ impl Engine {
         }
         true
     }
+}
+
+fn really(h: &Heard) -> String {
+    format!("Mây nghe chưa chắc lắm. Ý bạn là “{}” phải không?", h.request.trim_end_matches(['.', '?']))
 }
 
 /// Kể lại cho AI điều người dùng vừa nói và ý của câu đó trong mạch chuyện.

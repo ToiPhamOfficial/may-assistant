@@ -3,7 +3,7 @@
 use crate::cancel::Cancel;
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -64,6 +64,8 @@ pub struct Client {
     /// Trung bình trượt của thời gian chờ chữ đầu tiên, tính bằng mili giây.
     speed: Mutex<HashMap<String, f32>>,
     resting: Mutex<HashMap<String, Instant>>,
+    /// Các lượt gọi trong phút vừa rồi.
+    recent: Mutex<VecDeque<Instant>>,
 }
 
 pub struct Reply {
@@ -105,6 +107,7 @@ impl Client {
             thinking: None,
             speed: Default::default(),
             resting: Default::default(),
+            recent: Default::default(),
         }
     }
 
@@ -230,6 +233,26 @@ impl Client {
         self.stream_from(models, body, cancel, false, on_part)
     }
 
+    /// Như `listen` nhưng cố tình dùng model khác, để có hai lần nghe độc lập mà so với nhau.
+    pub fn listen_twice(
+        self: &Arc<Self>,
+        body: &Value,
+        cancel: &Cancel,
+        on_part: impl FnMut(&Value) -> bool,
+    ) -> Result<Reply, ApiError> {
+        let other = self.awake(&self.models).into_iter().find(|m| m != LISTENER);
+        self.stream_from(other.into_iter().collect(), body, cancel, false, on_part)
+    }
+
+    /// Sắp chạm hạn mức miễn phí mỗi phút: bỏ những lượt gọi thêm cho nhanh hay cho chắc, để dành cho việc chính.
+    pub fn thrifty(&self) -> bool {
+        let mut r = self.recent.lock().unwrap();
+        while r.front().is_some_and(|t| t.elapsed() > Duration::from_secs(60)) {
+            r.pop_front();
+        }
+        r.len() >= 14
+    }
+
     fn stream_from(
         self: &Arc<Self>,
         models: Vec<String>,
@@ -337,6 +360,7 @@ impl Client {
     }
 
     fn launch(self: &Arc<Self>, id: usize, model: &str, body: &Value, tx: &Sender<(usize, Ev)>, abandon: &Cancel) {
+        self.recent.lock().unwrap().push_back(Instant::now());
         let (me, tx, abandon, model) = (self.clone(), tx.clone(), abandon.clone(), model.to_string());
         let mut body = body.clone();
         set_thinking(&mut body, &model);

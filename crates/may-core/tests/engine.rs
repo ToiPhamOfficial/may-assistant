@@ -8,8 +8,9 @@ use may_core::gemini::{ApiError, Client};
 use may_core::geom::{Rect, Thumb};
 use may_core::intent;
 use may_core::policy::{AskLevel, Element, Question, Role};
-use may_test::{Canned, Server, calls, says, serve};
-use serde_json::json;
+use may_test::{Canned, Server, calls, says, serve, serve_with};
+use serde_json::{Value, json};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -247,7 +248,7 @@ fn khoa_sai_bao_ngay() {
 
 #[test]
 fn chua_noi_xong_thi_chua_dong_tay() {
-    let s = serve(|_, _| hears("mở notepad", "new", "Mở notepad", "yes", ""));
+    let s = talk("", |_| hears("mở notepad", "new", "Mở notepad", "yes", ""));
     let r = Arc::new(rig(&s, true));
     let (c, g) = (Cancel::default(), Gate::default());
     let h = {
@@ -436,6 +437,27 @@ fn danh_sach_nut_bot_o_lap_lai() {
     assert!(t.contains("tệp 39") && t.contains("button \"New\"") && t.contains("Ô tìm"), "{t}");
 }
 
+fn is_second(body: &Value) -> bool {
+    body["systemInstruction"].to_string().contains("Write down exactly")
+}
+
+/// Máy chủ cho các bài nói bằng giọng. `second` là câu tai thứ hai chép được, để trống là nó không trả lời.
+fn talk(second: &'static str, answer: impl Fn(usize) -> Canned + Send + Sync + 'static) -> Server {
+    let n = AtomicUsize::new(0);
+    serve_with(move |_, body, _| {
+        if is_second(body) {
+            let p = json!({"candidates": [{"content": {"parts": [{"text": second}]}}]});
+            return Canned(if second.is_empty() { 503 } else { 200 }, 0, format!("data: {p}\n\n"));
+        }
+        answer(n.fetch_add(1, Ordering::SeqCst))
+    })
+}
+
+/// Các lượt gọi chính, không tính tai thứ hai.
+fn main_calls(s: &Server) -> Vec<Value> {
+    s.seen.lock().unwrap().iter().map(|r| r.1.clone()).filter(|b| !is_second(b)).collect()
+}
+
 /// Mây nghe ra `heard` và hiểu là `request`.
 fn hears(heard: &str, link: &str, request: &str, sure: &str, ask: &str) -> Canned {
     says(json!({"heard": heard, "link": link, "request": request, "sure": sure, "ask": ask}))
@@ -453,7 +475,7 @@ impl Rig {
 
 #[test]
 fn nghe_truoc_roi_moi_chon_viec() {
-    let s = serve(|_, i| match i {
+    let s = talk("", |i| match i {
         0 => hears("Mở Nhạc hay vl đi", "new", "Mở danh sách phát Nhạc hay vl", "yes", ""),
         _ => calls(&[("click", json!({"x": 500, "y": 500})), ("done", json!({"message": "Xong rồi nè."}))]),
     });
@@ -461,8 +483,8 @@ fn nghe_truoc_roi_moi_chon_viec() {
     let rep = r.voice();
     assert_eq!((rep.asked.as_str(), rep.end), ("Mở Nhạc hay vl đi", End::Done), "{rep:?}");
     assert_eq!((r.heard(), r.ops().len()), (vec!["Mở Nhạc hay vl đi".to_string()], 1));
-    let seen = s.seen.lock().unwrap();
-    let (ear, hand) = (seen[0].1.to_string(), seen[1].1.to_string());
+    let seen = main_calls(&s);
+    let (ear, hand) = (seen[0].to_string(), seen[1].to_string());
     // Bước nghe chỉ có tiếng, bước làm chỉ có chữ và ảnh. Trộn vào một thì AI hay làm trước khi nghe xong.
     assert!(ear.contains("audio/wav") && !ear.contains("image/jpeg") && !ear.contains("functionDeclarations"));
     assert!(!hand.contains("audio/wav") && hand.contains("image/jpeg"));
@@ -471,29 +493,29 @@ fn nghe_truoc_roi_moi_chon_viec() {
 
 #[test]
 fn noi_lenh_nhanh_thi_khong_can_goi_ai_lan_hai() {
-    let s = serve(|_, _| hears("mở Notepad giúp mình", "new", "Mở Notepad", "yes", ""));
+    let s = talk("", |_| hears("mở Notepad giúp mình", "new", "Mở Notepad", "yes", ""));
     let r = rig(&s, false);
     assert!(r.voice().ok);
-    assert_eq!((r.ops(), s.seen.lock().unwrap().len()), (vec![Op::OpenApp("Notepad".into())], 1));
+    assert_eq!((r.ops(), main_calls(&s).len()), (vec![Op::OpenApp("Notepad".into())], 1));
 }
 
 #[test]
 fn noi_chua_thay_thi_hieu_la_viec_vua_roi() {
-    let s = serve(|_, _| hears("chưa thấy", "not_done", "Mở Notepad", "yes", ""));
+    let s = talk("", |_| hears("chưa thấy", "not_done", "Mở Notepad", "yes", ""));
     let r = rig(&s, false);
     // Lệnh nhanh gõ tay cũng phải được nhớ.
     r.eng.run_local(&intent::parse("mở notepad").unwrap(), "mở notepad").unwrap();
     let rep = r.voice();
     assert_eq!(rep.asked, "chưa thấy");
     assert_eq!(r.ops(), [Op::OpenApp("notepad".into()), Op::OpenApp("Notepad".into())]);
-    let ear = s.seen.lock().unwrap()[0].1.to_string();
+    let ear = main_calls(&s)[0].to_string();
     assert!(ear.contains("mở notepad") && ear.contains("Mây did: Mở notepad"), "{ear}");
 }
 
 #[test]
 fn chua_chac_thi_hoi_lai_roi_noi_tiep_cau_tra_loi() {
     let ask = "Bạn muốn mở danh sách nào, Nhạc chill hay Nhạc hay vl?";
-    let s = serve(move |_, i| match i {
+    let s = talk("", move |i| match i {
         0 => hears("mở cái danh sách phát", "new", "Mở danh sách phát", "no", ask),
         1 => hears("cái thứ hai", "answer", "Mở danh sách phát Nhạc hay vl", "yes", ""),
         _ => calls(&[("click", json!({"x": 500, "y": 500})), ("done", json!({"message": "Xong."}))]),
@@ -503,30 +525,118 @@ fn chua_chac_thi_hoi_lai_roi_noi_tiep_cau_tra_loi() {
     assert_eq!((rep.message.as_str(), rep.end, r.ops().len()), (ask, End::Asked, 0));
     assert_eq!(r.ui.events.lock().unwrap().last(), Some(&UiEvent::Said { text: ask.into(), ok: true }));
     assert_eq!((r.voice().end, r.ops().len()), (End::Done, 1));
-    let ear = s.seen.lock().unwrap()[1].1.to_string();
+    let ear = main_calls(&s)[1].to_string();
     assert!(ear.contains("Nhạc chill hay Nhạc hay vl") && ear.contains("is waiting for the answer"), "{ear}");
 }
 
 #[test]
 fn khong_nghe_ra_loi_nao_thi_khong_doan() {
     // Không chép được chữ nào mà vẫn bảo là hiểu: đó là đoán theo việc cũ, đúng lỗi của bản 0.1.0.
-    let s = serve(|_, _| hears(" - ", "follow_up", "Bật tiếng", "yes", ""));
+    let s = talk("", |_| hears(" - ", "follow_up", "Bật tiếng", "yes", ""));
     let r = rig(&s, false);
     let rep = r.voice();
     assert!(rep.end == End::Asked && rep.message.contains("nói lại") && r.ops().is_empty(), "{rep:?}");
     // AI trả lời linh tinh thì cũng hỏi lại.
-    let s = serve(|_, _| says(json!("hả?")));
+    let s = talk("", |_| says(json!("hả?")));
     let r = rig(&s, false);
     assert!(r.voice().end == End::Asked && r.ops().is_empty());
 }
 
 #[test]
 fn tieng_on_thi_im_lang() {
-    let s = serve(|_, _| hears("", "new", "", "nothing", ""));
+    let s = talk("", |_| hears("", "new", "", "nothing", ""));
     let r = rig(&s, false);
     assert!(r.voice().ok && r.ops().is_empty() && r.heard().is_empty());
     assert_eq!(r.ui.events.lock().unwrap().last(), Some(&UiEvent::Said { text: String::new(), ok: true }));
     assert!(r.eng.memory.lock().unwrap().is_empty(), "tiếng ồn thì không có gì để nhớ");
+}
+
+#[test]
+fn hai_tai_nghe_khac_nhau_thi_hoi_lai() {
+    let answer = |i| match i {
+        0 => hears("mở ứng dụng Zoom", "new", "Mở ứng dụng Zoom", "yes", ""),
+        1 => calls(&[("open_app", json!({"name": "zoom"})), ("done", json!({"message": "Xong."}))]),
+        2 => hears("ừ", "answer", "Mở ứng dụng Zoom", "yes", ""),
+        _ => calls(&[("open_app", json!({"name": "zoom"})), ("done", json!({"message": "Xong."}))]),
+    };
+    let s = talk("cho ứng dụng dùng camera đi", answer);
+    let r = rig(&s, false);
+    let rep = r.voice();
+    assert_eq!((rep.end, r.ops().len()), (End::Asked, 0), "{rep:?}");
+    assert!(rep.message.contains("“Mở ứng dụng Zoom” phải không"), "{rep:?}");
+    // Người dùng gật thì làm, không hỏi vòng vòng dù tai thứ hai vẫn nghe khác.
+    assert_eq!((r.voice().end, r.ops()), (End::Done, vec![Op::OpenApp("zoom".into())]));
+
+    // Hai bên nghe gần giống nhau thì làm luôn.
+    let s = talk("Mở ứng dụng Zoom đi.", answer);
+    let r = rig(&s, false);
+    assert_eq!((r.voice().end, r.ops().len()), (End::Done, 1));
+
+    // Lệnh nhanh cũng phải qua bước này.
+    let s = talk("Đóng cửa sổ", |_| hears("mở notepad", "new", "Mở Notepad", "yes", ""));
+    let r = rig(&s, false);
+    assert_eq!((r.voice().end, r.ops().len()), (End::Asked, 0));
+}
+
+#[test]
+fn chi_can_bam_mot_nut_thi_bam_luon() {
+    let press = |i| match i {
+        0 => says(json!({"heard": "mở nhạc hay vl", "link": "new", "request": "Mở Nhạc hay vl",
+            "press": "Nhạc hay vl", "sure": "yes"})),
+        _ => calls(&[("done", json!({"message": "AI làm tiếp."}))]),
+    };
+    let link = |role, on| {
+        Some(Element {
+            name: "Nhạc hay vl".into(), role, rect: Rect::new(100, 200, 60, 20), on, ..Default::default()
+        })
+    };
+    let s = talk("mở nhạc hay vl", press);
+    let r = rig(&s, false);
+    *r.desk.element.lock().unwrap() = link(Role::Link, None);
+    let rep = r.voice();
+    assert_eq!((rep.message.as_str(), rep.end), ("Bấm Nhạc hay vl xong rồi nè.", End::Done));
+    assert_eq!(r.ops(), [Op::Click { x: 130, y: 210, button: Button::Left, count: 1 }]);
+    assert_eq!((main_calls(&s).len(), rep.did, r.heard().len()), (1, vec!["Bấm Nhạc hay vl".to_string()], 1));
+
+    // Bấm mà màn hình đứng im thì nhờ AI nhìn lại, và nói rõ là đã bấm rồi.
+    let s = talk("", press);
+    let r = rig_with(&s, false, Fake { frozen: true, ..Default::default() });
+    *r.desk.element.lock().unwrap() = link(Role::Link, None);
+    assert_eq!(r.voice().message, "AI làm tiếp.");
+    assert!(main_calls(&s)[1].to_string().contains("nothing visible changed"));
+
+    // Công tắc thì phải nhìn trạng thái, không bấm thẳng.
+    let s = talk("", press);
+    let r = rig(&s, false);
+    *r.desk.element.lock().unwrap() = link(Role::Toggle, Some(true));
+    assert!(r.voice().message == "AI làm tiếp." && r.ops().is_empty());
+    assert!(main_calls(&s)[0].to_string().contains("Nhạc hay vl (ON)"));
+
+    // Người dùng chỉ nói "danh sách phát" mà tai tự chọn giùm một cái: không bấm thẳng.
+    let s = talk("", |i| match i {
+        0 => says(json!({"heard": "mở cái danh sách phát", "link": "new", "request": "Mở Nhạc hay vl",
+            "press": "Nhạc hay vl", "sure": "yes"})),
+        _ => calls(&[("done", json!({"message": "Bạn muốn mở danh sách nào?"}))]),
+    });
+    let r = rig(&s, false);
+    *r.desk.element.lock().unwrap() = link(Role::Link, None);
+    assert!(r.voice().end == End::Asked && r.ops().is_empty());
+
+    // Hai tai nghe khác nhau thì hỏi lại, không bấm.
+    let s = talk("tắt máy tính đi", press);
+    let r = rig(&s, false);
+    *r.desk.element.lock().unwrap() = link(Role::Link, None);
+    assert!(r.voice().end == End::Asked && r.ops().is_empty());
+
+    // Nút quan trọng vẫn phải xin phép như thường.
+    let s = talk("", |_| {
+        says(json!({"heard": "gửi đi", "link": "new", "request": "Bấm Gửi", "press": "Gửi", "sure": "yes"}))
+    });
+    let r = rig(&s, false);
+    *r.desk.element.lock().unwrap() =
+        Some(Element { name: "Gửi".into(), role: Role::Button, rect: Rect::new(9, 9, 60, 20), ..Default::default() });
+    assert!(r.voice().message.contains("chưa bấm") && r.ops().is_empty());
+    assert_eq!(r.ui.asked.lock().unwrap().len(), 1);
 }
 
 #[test]

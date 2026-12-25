@@ -129,7 +129,8 @@ fn main() {
             "SAI "
         };
         println!("{mark} {n:>2} {ms:>5} ms  {say} | nghe: {} -> {what}", r.asked);
-        std::thread::sleep(Duration::from_millis(1500));
+        // Khóa miễn phí chỉ được khoảng 15 lượt mỗi phút cho mỗi model, đo dồn dập là đo nhầm hạn mức.
+        std::thread::sleep(Duration::from_secs(5));
     }
     times.sort();
     println!(

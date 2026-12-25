@@ -310,7 +310,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "may"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "embed-manifest",
@@ -327,7 +327,7 @@ dependencies = [
 
 [[package]]
 name = "may-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "fast_image_resize",
@@ -341,7 +341,7 @@ dependencies = [
 
 [[package]]
 name = "may-sim"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "may-core",
  "x11rb",
@@ -349,14 +349,14 @@ dependencies = [
 
 [[package]]
 name = "may-test"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "may-ui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ab_glyph",
  "may-core",
@@ -366,7 +366,7 @@ dependencies = [
 
 [[package]]
 name = "may-win"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "may-core",

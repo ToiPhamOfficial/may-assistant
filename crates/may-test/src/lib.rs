@@ -36,6 +36,11 @@ pub struct Server {
 
 /// `answer(đường dẫn, số thứ tự)` trả về câu trả lời.
 pub fn serve(answer: impl Fn(&str, usize) -> Canned + Send + Sync + 'static) -> Server {
+    serve_with(move |path, _, i| answer(path, i))
+}
+
+/// Như `serve` nhưng xem được cả nội dung yêu cầu.
+pub fn serve_with(answer: impl Fn(&str, &Value, usize) -> Canned + Send + Sync + 'static) -> Server {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", l.local_addr().unwrap());
     let seen: Arc<Mutex<Vec<(String, Value)>>> = Default::default();
@@ -67,12 +72,13 @@ pub fn serve(answer: impl Fn(&str, usize) -> Canned + Send + Sync + 'static) -> 
                 }
                 let path = head.split(' ').nth(1).unwrap_or("").to_string();
                 let body = buf[..len].windows(4).position(|w| w == b"\r\n\r\n").map(|p| &buf[p + 4..len]).unwrap();
+                let body: Value = serde_json::from_slice(body).unwrap_or_default();
                 let i = {
                     let mut s = seen.lock().unwrap();
-                    s.push((path.clone(), serde_json::from_slice(body).unwrap_or_default()));
+                    s.push((path.clone(), body.clone()));
                     s.len() - 1
                 };
-                let Canned(code, ms, text) = answer(&path, i);
+                let Canned(code, ms, text) = answer(&path, &body, i);
                 std::thread::sleep(Duration::from_millis(ms));
                 let _ =
                     write!(c, "HTTP/1.1 {code} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{text}", text.len());
