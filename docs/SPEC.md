@@ -68,11 +68,12 @@ Giọng tổng hợp được thu nhỏ còn một phần sáu và trộn tiến
 | Bản | Giọng | Đúng | Trung vị |
 | --- | --- | --- | --- |
 | 0.1.0 | Tự nhiên, 19 câu đầu | 9/19 | 1,89 s |
-| 0.2.0 | Tự nhiên, đủ bộ (2 câu thiếu giọng) | 36/36 | 1,8 s |
-| 0.2.0 | Tự nhiên, không ồn, 20 câu đầu | 19/20 | 1,49 s |
-| 0.2.0, trước khi có đường bấm thẳng | Đọc sai nhiều thanh điệu | 31/38, hỏi lại 3 | 3,0 s |
+| 0.2.0 | Tự nhiên, đủ bộ (2 câu thiếu giọng) | 35/36, hỏi lại 1 | 1,8–2,0 s |
+| 0.2.0 | Tự nhiên, không ồn, 13 câu | 12/13 | 1,75 s |
+| 0.2.0 | Đọc sai nhiều thanh điệu, 24 câu | 19/24, hỏi lại 2 | 1,3–1,6 s |
 
-20 câu đầu được dùng để chỉnh lời dặn, 18 câu sau viết thêm để kiểm tra. Có lần đo trước đó đạt 35/36. Câu còn hay sai là "mở cái danh sách phát" khi
+20 câu đầu được dùng để chỉnh lời dặn, 18 câu sau viết thêm để kiểm tra. Hai dòng cuối thiếu câu
+vì lúc đo khóa đã hết 500 lượt của ngày, chỉ tính những câu AI có trả lời. Câu còn hay sai là "mở cái danh sách phát" khi
 trên màn hình có nhiều danh sách: đa số lần Mây hỏi lại, thỉnh thoảng vẫn chọn giùm. Đây là giọng tổng hợp, **chưa đo với người thật qua micro thật**.
 
 Các kết luận kéo theo thiết kế:
@@ -81,15 +82,15 @@ Các kết luận kéo theo thiết kế:
 - Các bước sau chỉ gọi model đang nhanh hơn. Quá 1 s chưa có phản hồi thì gọi thêm model dự phòng.
 - Chặng nghe hiểu bắt đầu ngay khi người dùng ngừng 0,36 giây, còn câu nói chỉ được chốt sau 1,2 giây im lặng. Khoảng đợi đó nằm trong lúc AI đang trả lời nên không làm chậm thêm, mà người nói ngập ngừng không bị cắt câu.
 - Mọi lượt gọi đều kẹt thì gọi lại một lượt mới. Đã gặp lần kẹt đủ 30 giây.
-- Gọi quá 14 lượt trong một phút thì bỏ chạy đua và bỏ tai thứ hai, để dành lượt cho việc chính.
-- Gói miễn phí giới hạn 15 lượt/phút với model chính, nên một lượt gọi phải làm được nhiều bước, và việc đơn giản xử lý ngay trên máy.
+- Gọi quá 14 lượt trong một phút, hoặc một model chính đã hết lượt, thì bỏ chạy đua và bỏ tai thứ hai để dành lượt cho việc chính.
+- Gói miễn phí giới hạn 15 lượt/phút và 500 lượt/ngày với mỗi model chính, model dự phòng chỉ 20 lượt/ngày, nên một lượt gọi phải làm được nhiều bước, và việc đơn giản xử lý ngay trên máy.
 
 ## 3. Mục tiêu đo được
 
 | Mục tiêu | Ngưỡng | Đo được |
 | --- | --- | --- |
-| Từ lúc nói xong tới hành động đầu tiên | trung vị ≤ 2 s | trung vị 1,5–1,8 s (giọng tổng hợp, ảnh Windows thật) |
-| Làm đúng yêu cầu nói tiếp theo mạch chuyện | ≥ 90% | 55/56 lượt với giọng tự nhiên, xem mục 2 |
+| Từ lúc nói xong tới hành động đầu tiên | trung vị ≤ 2 s | trung vị 1,75–2,0 s (giọng tổng hợp, ảnh Windows thật) |
+| Làm đúng yêu cầu nói tiếp theo mạch chuyện | ≥ 90% | 47/49 lượt với giọng tự nhiên, xem mục 2 |
 | Ứng dụng vừa mở phải ở trước mặt | luôn luôn | Notepad lên trước sau 74 ms dù File Explorer đang che kín màn hình |
 | Lệnh xử lý ngay trên máy ("mở notepad", "tăng âm lượng") | ≤ 50 ms | 83–114 ms tới khi cửa sổ Notepad hiện ra, tính cả thời gian Windows mở Notepad |
 | RAM khi nghỉ | ≤ 40 MB | 29 MB, trong đó riêng của Mây 5 MB |

@@ -39,7 +39,7 @@ Các lệnh như mở ứng dụng, chỉnh âm lượng, xem giờ được hi�
 
 ## Miễn phí tới đâu
 
-Gemini cho dùng miễn phí với giới hạn số lượt mỗi phút và mỗi ngày, Google có thể đổi con số này. Mỗi việc thường tốn từ một đến vài lượt. Hết lượt thì Mây báo và bạn đợi một lát. Mây không tự trừ tiền: khóa ở gói miễn phí thì không phát sinh phí.
+Gemini cho dùng miễn phí với giới hạn số lượt mỗi phút và mỗi ngày, Google có thể đổi con số này. Lúc viết bản này là 15 lượt mỗi phút và 500 lượt mỗi ngày cho mỗi model chính. Mỗi việc ra lệnh bằng giọng thường tốn từ hai đến năm lượt, gõ chữ thì ít hơn. Hết lượt thì Mây báo và bạn đợi một lát. Mây không tự trừ tiền: khóa ở gói miễn phí thì không phát sinh phí.
 
 ## Riêng tư
 

@@ -235,9 +235,10 @@ impl Engine {
                 names.push(n);
             }
         }
+        let names = if names.is_empty() { "(could not be read this time)".into() } else { names.join(" | ") };
         let past = self.recall();
         let past = if past.is_empty() { "Conversation so far: nothing yet.\n" } else { &past };
-        format!("{}\nOn screen, in order: {}\n\n{past}", scene_line(s), names.join(" | "))
+        format!("{}\nOn screen, in order: {}\n\n{past}", scene_line(s), names)
     }
 
     fn remember(&self, r: &Report) {

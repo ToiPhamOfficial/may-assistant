@@ -218,7 +218,7 @@ impl Client {
         race: bool,
         on_part: impl FnMut(&Value) -> bool,
     ) -> Result<Reply, ApiError> {
-        self.stream_from(self.fastest_first(self.awake(&self.models)), body, cancel, race, on_part)
+        self.stream_from(self.fastest_first(self.awake(&self.models)), body, cancel, race, true, on_part)
     }
 
     /// Như `stream` nhưng ưu tiên model nghe giỏi nhất thay vì model nhanh nhất.
@@ -230,7 +230,7 @@ impl Client {
     ) -> Result<Reply, ApiError> {
         let mut models = self.awake(&self.models);
         models.sort_by_key(|m| m != LISTENER);
-        self.stream_from(models, body, cancel, false, on_part)
+        self.stream_from(models, body, cancel, false, true, on_part)
     }
 
     /// Như `listen` nhưng cố tình dùng model khác, để có hai lần nghe độc lập mà so với nhau.
@@ -241,11 +241,17 @@ impl Client {
         on_part: impl FnMut(&Value) -> bool,
     ) -> Result<Reply, ApiError> {
         let other = self.awake(&self.models).into_iter().find(|m| m != LISTENER);
-        self.stream_from(other.into_iter().collect(), body, cancel, false, on_part)
+        self.stream_from(other.into_iter().collect(), body, cancel, false, false, on_part)
     }
 
     /// Sắp chạm hạn mức miễn phí mỗi phút: bỏ những lượt gọi thêm cho nhanh hay cho chắc, để dành cho việc chính.
     pub fn thrifty(&self) -> bool {
+        // Một model chính đang nghỉ vì hết lượt thì model kia phải gánh thay. Không tính model dự phòng: nó chỉ có
+        // 20 lượt mỗi ngày, tính cả nó thì hết 20 lượt là mất tai thứ hai tới tận hôm sau.
+        let front = &self.models[..self.models.len().min(FRONT)];
+        if self.awake(front).len() < front.len() {
+            return true;
+        }
         let mut r = self.recent.lock().unwrap();
         while r.front().is_some_and(|t| t.elapsed() > Duration::from_secs(60)) {
             r.pop_front();
@@ -259,6 +265,8 @@ impl Client {
         body: &Value,
         cancel: &Cancel,
         race: bool,
+        // Kẹt thì gọi lại một lượt mới.
+        insist: bool,
         mut on_part: impl FnMut(&Value) -> bool,
     ) -> Result<Reply, ApiError> {
         let start = Instant::now();
@@ -274,7 +282,7 @@ impl Client {
         let mut first = Duration::ZERO;
         let mut hedge_at = Instant::now();
         let mut retries = 0;
-        let mut again = false;
+        let mut again = !insist;
         let out = loop {
             if cancel.is() {
                 break Err(ApiError::Cancelled);
@@ -527,6 +535,17 @@ fn classify(code: u16, body: &str) -> ApiError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chi_tiet_kiem_khi_model_chinh_het_luot() {
+        let c = Client::new("k", None, false);
+        assert!(!c.thrifty());
+        let day = ApiError::Quota(Duration::from_secs(3600));
+        c.rest(&c.models[2], &day);
+        assert!(!c.thrifty(), "model dự phòng hết 20 lượt mỗi ngày thì vẫn phải giữ tai thứ hai");
+        c.rest(&c.models[1], &day);
+        assert!(c.thrifty());
+    }
 
     #[test]
     fn xep_hang_theo_toc_do() {

@@ -204,11 +204,8 @@ pub fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let key = std::env::var("GEMINI_API_KEY").expect("thiếu GEMINI_API_KEY");
     let in_query = std::env::var("MAY_KEY_IN_QUERY").is_ok();
-    let input = match a.first().map(String::as_str) {
-        Some("--voice") => Input::Voice(read_wav(&a[1])),
-        Some(t) => Input::Text(t.into()),
-        None => panic!("thiếu yêu cầu"),
-    };
+    // Mỗi tham số là một câu, nói tiếp nhau trong cùng một cuộc trò chuyện. Tên tệp .wav thì là câu nói.
+    assert!(!a.is_empty(), "thiếu yêu cầu");
     let mut client = Client::new(&key, None, in_query);
     client.thinking = std::env::var("MAY_THINK").ok();
     if let Ok(m) = std::env::var("MAY_MODEL") {
@@ -229,6 +226,11 @@ pub fn main() {
     if std::env::var("MAY_TRACE").is_ok() {
         may_core::log::set(move |s| println!("{:6} ms    · {s}", t.elapsed().as_millis()));
     }
-    let r = eng.run(input, &Cancel::default(), &Gate::opened());
-    println!("== {:.1} s · {r:?}", t.elapsed().as_secs_f32());
+    for x in &a {
+        println!(">> {x}");
+        let input = if x.ends_with(".wav") { Input::Voice(read_wav(x)) } else { Input::Text(x.clone()) };
+        let t = Instant::now();
+        let r = eng.run(input, &Cancel::default(), &Gate::opened());
+        println!("== {:.1} s · {r:?}", t.elapsed().as_secs_f32());
+    }
 }
