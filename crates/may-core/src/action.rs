@@ -280,26 +280,8 @@ pub fn web_url(s: &str) -> Option<String> {
     (host.contains('.') && port_ok).then(|| format!("https://{s}"))
 }
 
-/// Khai báo công cụ gửi cho Gemini. Khi người dùng nói, mỗi lệnh có thêm ô `heard` để AI ghi lại lời đã nghe.
-/// Không làm thành một công cụ riêng: có model gọi xong công cụ đó là dừng, mất thêm hẳn một lượt mới chịu làm.
-pub fn declarations(voice: bool) -> Value {
-    let mut all = every_tool();
-    if voice && let Some(a) = all.as_array_mut() {
-        for d in a {
-            let p = &mut d["parameters"];
-            p["type"] = json!("OBJECT");
-            p["properties"]["heard"] = json!({"type": "STRING", "description":
-                "What the user said, word for word, in the language they spoke. From the second call on just write -"});
-            match p["required"].as_array_mut() {
-                Some(r) => r.insert(0, json!("heard")),
-                None => p["required"] = json!(["heard"]),
-            }
-        }
-    }
-    all
-}
-
-fn every_tool() -> Value {
+/// Khai báo công cụ gửi cho Gemini.
+pub fn declarations() -> Value {
     let int = |d: &str| json!({"type": "INTEGER", "description": d});
     let text = |d: &str| json!({"type": "STRING", "description": d});
     let flag = |d: &str| json!({"type": "BOOLEAN", "description": d});
@@ -408,9 +390,8 @@ mod tests {
     #[test]
     fn moi_cong_cu_khai_bao_deu_doc_duoc() {
         let sample = json!({"text": "a", "name": "a", "url": "a.vn", "x": 1, "y": 1, "x1": 1, "y1": 1, "x2": 1, "y2": 1, "keys": "a", "op": "close", "percent": 5, "ms": 5, "mark": "note", "message": "a", "direction": "up", "target": "a"});
-        for d in declarations(true).as_array().unwrap() {
+        for d in declarations().as_array().unwrap() {
             let n = d["name"].as_str().unwrap();
-            assert_eq!(d["parameters"]["required"][0], "heard", "{n}");
             assert!(Action::parse(n, &sample).is_ok(), "{n}");
         }
     }

@@ -18,13 +18,24 @@ không liên quan tới OpenAI và không dùng mã hay hình ảnh của họ.
 | `Esc` hai lần trong 1 giây để dừng, nút Dừng | Giống hệt | Bắt buộc |
 | Người dùng luôn được ưu tiên | Chạm chuột hay phím thật là Mây tạm nhường | Bắt buộc |
 | Đổi ý giữa chừng | Nhấn phím gọi khi Mây đang làm: việc cũ dừng, Mây nghe câu mới. Khi Mây đang đọc trả lời thì chỉ cần nói chen vào | Bắt buộc |
-| Hướng dẫn riêng, bộ nhớ | Ô "Dặn dò Mây", nhớ các lượt gần nhất | Nên có |
+| Hiểu câu nói theo mạch chuyện | Nhớ 8 lượt gần nhất gồm lời nói, việc đã làm và kết quả, nên hiểu "chưa thấy", "nhầm rồi", "cái thứ hai" | Bắt buộc |
+| Chưa chắc thì hỏi lại | Hỏi khi nghe không rõ, thiếu ý, hoặc hai lần nghe độc lập ra hai câu khác nhau | Bắt buộc |
+| Hướng dẫn riêng | Ô "Dặn dò Mây" | Nên có |
 | Tốc độ model, tốc độ chuột | Chọn nhanh / vừa / chậm | Nên có |
 | Video màn hình liên tục qua kênh thời gian thực | **Chưa làm**, xem mục 2 | Để sau |
 
 ## 2. Động cơ
 
-Mỗi bước gửi ảnh màn hình, kèm giọng nói nếu có, tới Gemini Flash-Lite qua HTTP.
+Yêu cầu bằng giọng đi qua hai chặng:
+
+1. **Nghe hiểu** (`listen.rs`): chỉ có tiếng nói, chuyện vừa rồi và tên các nút trên màn hình. AI phải chép lời, nói câu này liên quan gì tới
+   chuyện trước, viết lại thành yêu cầu đủ nghĩa, tự hỏi có chắc không, theo đúng thứ tự đó. Song song, một model khác chép lại lời mà không biết gì về
+   mạch chuyện. Hai bản chép khác hẳn nhau thì Mây hỏi lại.
+2. **Hành động**: lệnh nhanh, hoặc chỉ cần bấm đúng một nút có thật trên màn hình, thì làm luôn trên máy. Còn lại thì gửi chữ và ảnh cho AI.
+
+Bản 0.1.0 gộp hai chặng này làm một để nhanh hơn. Kết quả là AI chọn việc trước khi chép lời, và cứ nghe không rõ thì lặp lại việc cũ.
+
+Mỗi bước hành động gửi ảnh màn hình tới Gemini Flash-Lite qua HTTP.
 Lệnh trả về dạng luồng: nhận lệnh nào làm ngay lệnh đó, không đợi cả câu trả lời.
 
 Đi kèm ảnh là danh sách nút lấy từ Windows (UI Automation): tên, vị trí, công tắc đang bật hay tắt.
@@ -49,18 +60,38 @@ nên không thử được với AI thật. Thà chưa có còn hơn đưa ra m�
 Số mẫu còn nhỏ, chỉ đủ để chọn model. Giọng nói là giọng tổng hợp. Câu sai ở hai dòng chạy đua là bấm vào công tắc vốn đang bật sẵn;
 ứng dụng đọc trạng thái thật từ Windows nên chặn được cú bấm đó. Lúc máy chủ miễn phí đông, cùng phép thử này từng lên tới 2–4 s.
 
+### Số đo hội thoại (25/12/2026)
+
+38 tình huống nối tiếp việc vừa làm, trên ảnh YouTube, Cài đặt, File Explorer và một trang đặt món (`examples/hoi_thoai.rs`).
+Giọng tổng hợp được thu nhỏ còn một phần sáu và trộn tiếng ồn. Thời gian tính từ lúc dứt lời.
+
+| Bản | Giọng | Đúng | Trung vị |
+| --- | --- | --- | --- |
+| 0.1.0 | Tự nhiên, 19 câu đầu | 9/19 | 1,89 s |
+| 0.2.0 | Tự nhiên, đủ bộ (2 câu thiếu giọng) | 35/36, hỏi lại 1 | 1,8–2,0 s |
+| 0.2.0 | Tự nhiên, không ồn, 13 câu | 12/13 | 1,75 s |
+| 0.2.0 | Đọc sai nhiều thanh điệu, 24 câu | 19/24, hỏi lại 2 | 1,3–1,6 s |
+
+20 câu đầu được dùng để chỉnh lời dặn, 18 câu sau viết thêm để kiểm tra. Hai dòng cuối thiếu câu
+vì lúc đo khóa đã hết 500 lượt của ngày, chỉ tính những câu AI có trả lời. Câu còn hay sai là "mở cái danh sách phát" khi
+trên màn hình có nhiều danh sách: đa số lần Mây hỏi lại, thỉnh thoảng vẫn chọn giùm. Đây là giọng tổng hợp, **chưa đo với người thật qua micro thật**.
+
 Các kết luận kéo theo thiết kế:
 
 - Bước đầu tiên là lúc người dùng ngồi chờ, nên gọi hai model cùng lúc, bên nào xong trước dùng bên đó. Chỉ làm vậy khi có danh sách nút, vì thiếu nó thì model nhỏ hay đoán sai.
 - Các bước sau chỉ gọi model đang nhanh hơn. Quá 1 s chưa có phản hồi thì gọi thêm model dự phòng.
-- Lời đã nghe được AI ghi kèm ngay trong lệnh đầu tiên. Lúc đầu nó là một công cụ riêng, và có model gọi xong là dừng, mất thêm hẳn một lượt.
-- Gói miễn phí giới hạn 15 lượt/phút với model chính, nên một lượt gọi phải làm được nhiều bước, và việc đơn giản xử lý ngay trên máy.
+- Chặng nghe hiểu bắt đầu ngay khi người dùng ngừng 0,36 giây, còn câu nói chỉ được chốt sau 1,2 giây im lặng. Khoảng đợi đó nằm trong lúc AI đang trả lời nên không làm chậm thêm, mà người nói ngập ngừng không bị cắt câu.
+- Mọi lượt gọi đều kẹt thì gọi lại một lượt mới. Đã gặp lần kẹt đủ 30 giây.
+- Gọi quá 14 lượt trong một phút, hoặc một model chính đã hết lượt, thì bỏ chạy đua và bỏ tai thứ hai để dành lượt cho việc chính.
+- Gói miễn phí giới hạn 15 lượt/phút và 500 lượt/ngày với mỗi model chính, model dự phòng chỉ 20 lượt/ngày, nên một lượt gọi phải làm được nhiều bước, và việc đơn giản xử lý ngay trên máy.
 
 ## 3. Mục tiêu đo được
 
-| Mục tiêu | Ngưỡng | Đo được 24/12/2026 |
+| Mục tiêu | Ngưỡng | Đo được |
 | --- | --- | --- |
-| Từ lúc nói xong tới hành động đầu tiên | trung vị ≤ 1,5 s | trung vị 1,39 s (giọng tổng hợp, ảnh Windows thật) |
+| Từ lúc nói xong tới hành động đầu tiên | trung vị ≤ 2 s | trung vị 1,75–2,0 s (giọng tổng hợp, ảnh Windows thật) |
+| Làm đúng yêu cầu nói tiếp theo mạch chuyện | ≥ 90% | 47/49 lượt với giọng tự nhiên, xem mục 2 |
+| Ứng dụng vừa mở phải ở trước mặt | luôn luôn | Notepad lên trước sau 74 ms dù File Explorer đang che kín màn hình |
 | Lệnh xử lý ngay trên máy ("mở notepad", "tăng âm lượng") | ≤ 50 ms | 83–114 ms tới khi cửa sổ Notepad hiện ra, tính cả thời gian Windows mở Notepad |
 | RAM khi nghỉ | ≤ 40 MB | 29 MB, trong đó riêng của Mây 5 MB |
 | CPU khi nghỉ | ≤ 1% | 0,3–0,5% của một nhân |

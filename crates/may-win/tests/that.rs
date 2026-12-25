@@ -59,10 +59,31 @@ fn dieu_khien_that() {
     println!("nền tối: {}", sys::dark_mode());
     println!("{}", d.now());
 
+    // Mở xong là phải nhìn thấy ngay, kể cả khi đang có cửa sổ khác che kín màn hình.
+    let front = || unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+    let pads = || wins::list().into_iter().filter(|w| wins::process(*w) == "notepad.exe").count();
+    d.perform(&Op::OpenApp("file explorer".into())).unwrap();
+    d.perform(&Op::Window { op: WindowOp::Maximize, title: String::new() }).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    let cover = front();
+    println!("đang che: {:?}", d.foreground());
+    let t = Instant::now();
     d.perform(&Op::OpenApp("notepad".into())).unwrap();
-    let w = wait("cửa sổ Notepad", || wins::find("notepad"));
-    wait("Notepad lên trước", || wins::focus(w).then_some(()));
-    println!("đang dùng: {:?}", d.foreground());
+    println!("mở Notepad: {} ms, đang dùng: {:?}", t.elapsed().as_millis(), d.foreground());
+    let w = front();
+    assert_eq!(wins::process(w), "notepad.exe", "Notepad phải ở trước mặt");
+    // "Chưa thấy": đưa đúng cửa sổ vừa mở lên lại, không mở thêm cái nữa.
+    assert!(wins::focus(cover) && front() == cover);
+    let n = pads();
+    d.perform(&Op::OpenApp("notepad".into())).unwrap();
+    assert!(front() == w && pads() == n, "phải đưa Notepad cũ lên, còn {} cửa sổ", pads());
+    assert!(d.perform(&Op::OpenApp("ung dung khong co that".into())).is_err());
+    assert!(wins::usable(cover));
+    let _ = unsafe {
+        use windows::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
+        PostMessageW(Some(cover), WM_CLOSE, WPARAM(0), LPARAM(0))
+    };
+    wait("Notepad còn ở trước", || wins::focus(w).then_some(()));
     std::thread::sleep(Duration::from_millis(1200));
 
     let text = "Xin chào, mình là Mây! Ăn cơm chưa? Nguyễn Thị Ngọc Ánh, 50.000₫ 🙂\nDòng thứ hai: đường, ưỡn ẹo.";

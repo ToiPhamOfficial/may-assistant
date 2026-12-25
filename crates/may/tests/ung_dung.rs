@@ -245,6 +245,7 @@ fn lenh_nhanh_va_che_do_day() {
     let t = Instant::now();
     keys(&d, "enter");
     wait("lệnh nhanh: Notepad mở", || wins::find("notepad"));
+    wait("Notepad ở trước mặt", || (d.foreground().1 == "notepad.exe").then_some(()));
     println!("tính từ lúc nhấn Enter: {} ms", t.elapsed().as_millis());
     nap(1200);
     assert!(asked(&s).is_empty(), "lệnh đơn giản không được tốn lượt AI");

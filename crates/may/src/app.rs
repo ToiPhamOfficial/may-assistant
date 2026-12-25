@@ -24,7 +24,6 @@ use may_win::audio::{Mic, VoiceCtl};
 use may_win::desk::WinDesk;
 use may_win::layer::{Layer, set_through};
 use may_win::{apps, screen, sys, wins};
-use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -92,7 +91,7 @@ struct App {
     client: Option<Arc<Client>>,
     warmed: Instant,
     desk: Arc<WinDesk>,
-    memory: Arc<Mutex<VecDeque<(String, String)>>>,
+    memory: may_core::engine::Memory,
     fonts: Fonts,
     px: Option<Pixmap>,
     theme: Theme,

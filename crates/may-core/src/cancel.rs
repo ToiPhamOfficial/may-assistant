@@ -42,6 +42,9 @@ impl Gate {
         *self.0.0.lock().unwrap() = true;
         self.0.1.notify_all();
     }
+    pub fn is_open(&self) -> bool {
+        *self.0.0.lock().unwrap()
+    }
     /// Đợi cổng mở. Trả về `false` khi việc bị hủy.
     pub fn wait(&self, c: &Cancel) -> bool {
         let mut g = self.0.0.lock().unwrap();

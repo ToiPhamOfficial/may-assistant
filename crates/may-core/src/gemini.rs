@@ -3,7 +3,7 @@
 use crate::cancel::Cancel;
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -18,6 +18,8 @@ pub const TTS_MODELS: &[&str] = &["gemini-3.8-flash-lite-tts", "gemini-3.8-flash
 
 /// Quá thời gian này chưa có chữ nào thì gọi thêm model kế tiếp chạy song song.
 const HEDGE: Duration = Duration::from_millis(1000);
+/// Nghe tiếng Việt nói nhỏ hoặc ồn chắc nhất trong các model đủ nhanh.
+const LISTENER: &str = "gemini-3.1-flash-lite";
 /// Chỉ những model này đủ nhanh và đủ giỏi để thay nhau đứng đầu.
 const FRONT: usize = 2;
 
@@ -62,6 +64,8 @@ pub struct Client {
     /// Trung bình trượt của thời gian chờ chữ đầu tiên, tính bằng mili giây.
     speed: Mutex<HashMap<String, f32>>,
     resting: Mutex<HashMap<String, Instant>>,
+    /// Các lượt gọi trong phút vừa rồi.
+    recent: Mutex<VecDeque<Instant>>,
 }
 
 pub struct Reply {
@@ -103,6 +107,7 @@ impl Client {
             thinking: None,
             speed: Default::default(),
             resting: Default::default(),
+            recent: Default::default(),
         }
     }
 
@@ -211,10 +216,61 @@ impl Client {
         body: &Value,
         cancel: &Cancel,
         race: bool,
+        on_part: impl FnMut(&Value) -> bool,
+    ) -> Result<Reply, ApiError> {
+        self.stream_from(self.fastest_first(self.awake(&self.models)), body, cancel, race, true, on_part)
+    }
+
+    /// Như `stream` nhưng ưu tiên model nghe giỏi nhất thay vì model nhanh nhất.
+    pub fn listen(
+        self: &Arc<Self>,
+        body: &Value,
+        cancel: &Cancel,
+        on_part: impl FnMut(&Value) -> bool,
+    ) -> Result<Reply, ApiError> {
+        let mut models = self.awake(&self.models);
+        models.sort_by_key(|m| m != LISTENER);
+        self.stream_from(models, body, cancel, false, true, on_part)
+    }
+
+    /// Như `listen` nhưng cố tình dùng model khác, để có hai lần nghe độc lập mà so với nhau.
+    pub fn listen_twice(
+        self: &Arc<Self>,
+        body: &Value,
+        cancel: &Cancel,
+        on_part: impl FnMut(&Value) -> bool,
+    ) -> Result<Reply, ApiError> {
+        let other = self.awake(&self.models).into_iter().find(|m| m != LISTENER);
+        self.stream_from(other.into_iter().collect(), body, cancel, false, false, on_part)
+    }
+
+    /// Sắp chạm hạn mức miễn phí mỗi phút: bỏ những lượt gọi thêm cho nhanh hay cho chắc, để dành cho việc chính.
+    pub fn thrifty(&self) -> bool {
+        // Một model chính đang nghỉ vì hết lượt thì model kia phải gánh thay. Không tính model dự phòng: nó chỉ có
+        // 20 lượt mỗi ngày, tính cả nó thì hết 20 lượt là mất tai thứ hai tới tận hôm sau.
+        let front = &self.models[..self.models.len().min(FRONT)];
+        if self.awake(front).len() < front.len() {
+            return true;
+        }
+        let mut r = self.recent.lock().unwrap();
+        while r.front().is_some_and(|t| t.elapsed() > Duration::from_secs(60)) {
+            r.pop_front();
+        }
+        r.len() >= 14
+    }
+
+    fn stream_from(
+        self: &Arc<Self>,
+        models: Vec<String>,
+        body: &Value,
+        cancel: &Cancel,
+        race: bool,
+        // Kẹt thì gọi lại một lượt mới.
+        insist: bool,
         mut on_part: impl FnMut(&Value) -> bool,
     ) -> Result<Reply, ApiError> {
         let start = Instant::now();
-        let mut queue = self.fastest_first(self.awake(&self.models)).into_iter();
+        let mut queue = models.into_iter();
         let mut begun: Vec<Instant> = vec![];
         let (tx, rx) = channel::<(usize, Ev)>();
         let abandon = Cancel::default();
@@ -226,13 +282,19 @@ impl Client {
         let mut first = Duration::ZERO;
         let mut hedge_at = Instant::now();
         let mut retries = 0;
+        let mut again = !insist;
         let out = loop {
             if cancel.is() {
                 break Err(ApiError::Cancelled);
             }
-            if winner.is_none() && Instant::now() >= hedge_at && alive < 3 {
+            if winner.is_none() && Instant::now() >= hedge_at && alive < 4 {
                 // Quá tải thường chỉ kéo dài vài trăm mili giây, thử lại model chính trước khi chịu thua.
                 let next = queue.next().or_else(|| {
+                    // Mọi lượt đều kẹt: gọi lại một lượt mới, vì thường chỉ kẹt đúng lượt đó chứ không phải cả máy chủ.
+                    if alive > 0 && !again && begun.last().is_some_and(|t| t.elapsed() >= HEDGE) {
+                        again = true;
+                        return self.awake(&running).into_iter().next();
+                    }
                     if alive > 0 || last_err != Some(ApiError::Busy) || retries >= 3 {
                         return None;
                     }
@@ -306,6 +368,7 @@ impl Client {
     }
 
     fn launch(self: &Arc<Self>, id: usize, model: &str, body: &Value, tx: &Sender<(usize, Ev)>, abandon: &Cancel) {
+        self.recent.lock().unwrap().push_back(Instant::now());
         let (me, tx, abandon, model) = (self.clone(), tx.clone(), abandon.clone(), model.to_string());
         let mut body = body.clone();
         set_thinking(&mut body, &model);
@@ -472,6 +535,17 @@ fn classify(code: u16, body: &str) -> ApiError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chi_tiet_kiem_khi_model_chinh_het_luot() {
+        let c = Client::new("k", None, false);
+        assert!(!c.thrifty());
+        let day = ApiError::Quota(Duration::from_secs(3600));
+        c.rest(&c.models[2], &day);
+        assert!(!c.thrifty(), "model dự phòng hết 20 lượt mỗi ngày thì vẫn phải giữ tai thứ hai");
+        c.rest(&c.models[1], &day);
+        assert!(c.thrifty());
+    }
 
     #[test]
     fn xep_hang_theo_toc_do() {

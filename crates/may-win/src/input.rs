@@ -27,6 +27,11 @@ fn send(list: &[INPUT]) -> Result<(), String> {
     }
 }
 
+/// Không di chuyển gì cả, chỉ để Windows biết Mây là chương trình vừa thao tác.
+pub fn nudge() -> Result<(), String> {
+    send(&[mouse(MOUSEEVENTF_MOVE, 0, 0, 0)])
+}
+
 fn mouse(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32, data: i32) -> INPUT {
     INPUT {
         r#type: INPUT_MOUSE,
